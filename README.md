@@ -4,7 +4,7 @@
 
 O Ei, fala! é uma plataforma de atendimento inteligente com inteligência artificial, voltada inicialmente para pequenas e médias empresas brasileiras. O objetivo é centralizar, automatizar e melhorar a comunicação entre empresas e seus clientes — com respostas fundamentadas nas informações de cada empresa e transferência para atendimento humano quando necessário.
 
-> **Estado atual:** Etapa 0 (fundação do projeto), em revisão. Ainda não há funcionalidades de negócio. Veja o [roadmap](docs/roadmap.md).
+> **Estado atual:** Etapa 1 (modelagem do domínio), em revisão. O núcleo do domínio de atendimento existe em Java puro e é coberto por testes, mas ainda não há persistência, API de negócio ou autenticação. Veja o [roadmap](docs/roadmap.md).
 
 ## Objetivos do produto
 
@@ -23,7 +23,7 @@ O Ei, fala! é uma plataforma de atendimento inteligente com inteligência artif
 | Backend | Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Web MVC, Spring Data JPA, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1 |
 | Banco de dados | PostgreSQL 18.7 (Docker Compose) |
 | Frontend | Next.js 16.4.6 (App Router), React 19.3, TypeScript 5.9 (strict), Tailwind CSS 4.3, ESLint 9 |
-| Testes | JUnit 5, AssertJ, Spring Boot Test, Testcontainers 2.0.5 |
+| Testes | JUnit 5, AssertJ, Spring Boot Test, Testcontainers 2.0.5, ArchUnit 1.5.1 |
 | Infraestrutura local | Docker, Docker Compose |
 
 Detalhes e justificativas: [docs/adr/0003-technology-stack.md](docs/adr/0003-technology-stack.md).
@@ -34,6 +34,8 @@ Detalhes e justificativas: [docs/adr/0003-technology-stack.md](docs/adr/0003-tec
 eifala/
 ├── backend/            # API Spring Boot (eifala-backend)
 │   ├── src/main/java/br/com/eifala/
+│   │   ├── platform/            # identificação da API, OpenAPI
+│   │   └── */domain/            # domínio em Java puro (workspace, contact, integration, conversation, messaging, shared)
 │   ├── src/main/resources/      # application.yaml, application-local.yaml
 │   └── src/test/java/br/com/eifala/
 ├── web/                # Aplicação Next.js (eifala-web)
@@ -43,6 +45,7 @@ eifala/
 ├── docs/
 │   ├── adr/            # decisões arquiteturais
 │   ├── architecture.md
+│   ├── domain.md
 │   └── roadmap.md
 ├── compose.yaml        # PostgreSQL local
 ├── .env.example        # modelo de variáveis de ambiente
@@ -130,9 +133,13 @@ npm run start
 ## Testes e verificações
 
 ```bash
-# Backend: testes unitários e de integração (requer Docker em execução — usa Testcontainers)
+# Backend: testes de domínio, arquiteturais (ArchUnit) e de integração
+# (requer JDK 21 e Docker em execução — usa Testcontainers)
 cd backend
 ./mvnw verify
+
+# Apenas domínio e arquitetura (sem Docker)
+./mvnw test -Dtest='*.domain.*Test,DomainArchitectureTest'
 
 # Frontend
 cd web
@@ -155,7 +162,7 @@ npm run build
 
 ## Limitações atuais
 
-- Não há autenticação, entidades de negócio, IA, integrações ou interface de atendimento — apenas a fundação.
+- O domínio (workspace, contato, canal, conversa, mensagem) existe apenas em memória: não há persistência, API de negócio, autenticação, IA, integrações ou interface de atendimento.
 - Não existem migrations; o Flyway registra o aviso "No migrations found", que é esperado nesta etapa.
 - Não há testes automatizados de frontend nem pipeline de CI.
 - O backend não deve ser exposto publicamente até a etapa de autenticação.
@@ -164,6 +171,7 @@ npm run build
 ## Documentação
 
 - [Arquitetura](docs/architecture.md)
+- [Domínio](docs/domain.md)
 - [Decisões arquiteturais (ADRs)](docs/adr/README.md)
 - [Roadmap](docs/roadmap.md)
 - [Regras de desenvolvimento (CLAUDE.md)](CLAUDE.md)

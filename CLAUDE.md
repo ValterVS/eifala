@@ -31,7 +31,8 @@ Plataforma comercial de atendimento inteligente com IA para pequenas e médias e
 ## 4. Stack adotada
 
 - **Backend:** Java 21, Spring Boot 4.2.0 (starters modulares, Jackson 3), Maven Wrapper, Spring Web MVC, Spring Data JPA, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1, PostgreSQL driver. Spring Security entra na Etapa 3.
-- **Testes backend:** JUnit 5, AssertJ, Mockito, Spring Boot Test (`MockMvcTester`), Testcontainers 2.x (`postgres:18.7`).
+- **Testes backend:** JUnit 5, AssertJ, Mockito, Spring Boot Test (`MockMvcTester`), Testcontainers 2.x (`postgres:18.7`), ArchUnit 1.5.1 (somente teste).
+- **Build:** o Maven Enforcer exige JDK 21 — o build falha com outro JDK.
 - **Frontend:** Next.js 16.4.6 (App Router, Cache Components, Turbopack), React 19.3, TypeScript strict, Tailwind CSS 4, ESLint 9, npm. Playwright entra quando houver fluxos de interface relevantes.
 - **Infra local:** Docker Compose com `postgres:18.7`.
 - **Futuro:** pgvector, provedores de LLM/embeddings (sem acoplamento a um único provedor), WhatsApp Cloud API, Gmail API (OAuth), GitHub Actions, Vercel (web), AWS (backend).
@@ -44,8 +45,9 @@ Versões e justificativas: `docs/adr/0003-technology-stack.md`. Verifique versõ
 
 ```text
 backend/   API Spring Boot — package br.com.eifala
+           platform/ (Spring, transversal) · <module>/domain/ (Java puro)
 web/       Next.js — src/app (rotas), src/lib (acesso ao backend)
-docs/      architecture.md, roadmap.md, adr/
+docs/      architecture.md, domain.md, roadmap.md, adr/
 compose.yaml, .env.example, CLAUDE.md, README.md
 ```
 
@@ -57,6 +59,15 @@ Não crie diretórios vazios nem módulos sem código real.
 - Crie um módulo somente quando a etapa implementar código real nele. **Sem classes vazias, interfaces sem implementação ou abstrações prematuras.**
 - Módulos não acessam repositórios/entidades internas de outros módulos; usam API pública do módulo ou eventos.
 - Camadas (web, aplicação, domínio, persistência) só quando houver código que as justifique. Controllers sem regra de negócio.
+- **Domínio (ver `docs/domain.md` e ADR 0005):**
+  - Pacotes `br.com.eifala.<module>.domain` dependem só de `java.*` e de outros pacotes de domínio. Sem anotações Spring/JPA/Jackson. Verificado por `DomainArchitectureTest` (ArchUnit); ao criar um módulo de domínio, atualize o mapa de dependências permitidas nesse teste.
+  - Dependências atuais: `conversation → contact, integration`; `messaging → conversation, contact`; todos → `shared`. Sem ciclos.
+  - Construtores privados, fábricas (`create`/`start…`/`produced…`) e `restore(...)` que revalida invariantes. Sem setters públicos; sem `BaseEntity`.
+  - Agregados se referenciam por ID; objetos relacionados só entram nas fábricas para validar consistência.
+  - IDs UUID v4 gerados fora do domínio; `null` e UUID nulo rejeitados.
+  - `Instant` (UTC) sempre recebido como parâmetro — nunca `Instant.now()` no domínio; a aplicação usará `Clock`.
+  - `IllegalArgumentException` (argumento) / `IllegalStateException` (estado); mensagens em inglês sem dados pessoais; validar tudo antes de alterar (sem alteração parcial); `toString()` sem dados pessoais nem conteúdo de mensagens.
+  - `workspaceId` obrigatório e imutável; use `DomainChecks.requireSameWorkspace` para consistência. Isso não substitui integridade no banco nem autorização.
 - **Persistência:** schema exclusivamente via Flyway (`db/migration/V<n>__<description>.sql`); `ddl-auto=validate`; `open-in-view=false`; nunca editar migration já aplicada.
 - **Multi-tenant (a partir da Etapa 3):** `workspace_id` em toda tabela de dados de cliente; escopo vem da identidade autenticada; testes de isolamento obrigatórios.
 - **Integrações/webhooks:** idempotentes (deduplicação por ID externo), validação de assinatura, adaptadores no módulo `integration`.
@@ -79,7 +90,8 @@ Neste ambiente Windows o JDK padrão no PATH pode não ser o 21. Para o backend,
 ## 8. Comandos de testes e verificação
 
 ```bash
-cd backend && ./mvnw verify                # testes + build; requer Docker (Testcontainers)
+cd backend && ./mvnw verify                # todos os testes + build; requer JDK 21 e Docker (Testcontainers)
+cd backend && ./mvnw test -Dtest='*.domain.*Test,DomainArchitectureTest'   # domínio + arquitetura, sem Docker
 cd web && npm run lint && npm run typecheck && npm run build
 docker compose config --quiet              # valida o compose.yaml
 ```

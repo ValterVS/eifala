@@ -6,8 +6,8 @@ Legenda: ✅ concluída · 🔄 em revisão · ⏳ planejada
 
 | Etapa | Nome | Status |
 |-------|------|--------|
-| 0 | Fundação do projeto | 🔄 Em revisão |
-| 1 | Modelagem do domínio | ⏳ Planejada |
+| 0 | Fundação do projeto | ✅ Concluída (aprovada com ressalvas menores, tratadas na Etapa 1) |
+| 1 | Modelagem do domínio | 🔄 Em revisão |
 | 2 | Persistência e migrations | ⏳ Planejada |
 | 3 | Autenticação, autorização e isolamento entre empresas | ⏳ Planejada |
 | 4 | Interface principal e design system | ⏳ Planejada |
@@ -31,6 +31,16 @@ Entregue para revisão em 2026-11-25:
 - Frontend Next.js 16.4.6 com página inicial que exibe o status real da API.
 - PostgreSQL 18.7 via Docker Compose.
 - Documentação: README, arquitetura, ADRs, roadmap e CLAUDE.md.
+
+## Etapa 1 — Modelagem do domínio
+
+Entregue para revisão em 2026-11-25:
+
+- Verificações complementares da Etapa 0: JDK 21 exigido no build (Maven Enforcer), perfil `local` e Swagger inativos em execução de produção, `.env` não lido fora do perfil `local`, página validada em `npm run dev` (desktop e mobile).
+- Domínio em Java puro: `Workspace`, `Contact`, `Channel`, `Conversation` (ciclo de vida completo) e `Message` (texto), com consistência de workspace em memória.
+- Testes unitários do domínio e testes arquiteturais com ArchUnit.
+- Documentação: [`docs/domain.md`](domain.md) e [ADR 0005](adr/0005-core-domain-model.md).
+- Sem persistência, migrations de negócio, API ou autenticação.
 
 ## Próximas etapas
 

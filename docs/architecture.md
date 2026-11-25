@@ -15,9 +15,9 @@ O Ei, fala! é uma plataforma de atendimento inteligente para pequenas e médias
                                                └─► (futuro) WhatsApp Cloud API, provedores de LLM/embeddings, Gmail API
 ```
 
-| Componente | Estado na Etapa 0 |
+| Componente | Estado atual (Etapa 1) |
 |------------|-------------------|
-| `eifala-backend` | **Implementado:** aplicação Spring Boot, endpoint de identificação, health checks, OpenAPI (perfil local), conexão PostgreSQL, Flyway configurado. |
+| `eifala-backend` | **Implementado:** aplicação Spring Boot, endpoint de identificação, health checks, OpenAPI (perfil local), conexão PostgreSQL, Flyway configurado; núcleo do domínio em Java puro (workspace, contato, canal, conversa, mensagem) — ainda sem persistência nem API. |
 | `eifala-web` | **Implementado:** página inicial mínima que consulta o backend em tempo real. |
 | PostgreSQL | **Implementado:** Docker Compose local com volume persistente e health check. Sem tabelas de negócio. |
 | Integrações externas | **Planejado.** Nenhuma integração existe. |
@@ -31,25 +31,33 @@ O backend é um único artefato implantável, organizado por módulos de negóci
 ```text
 br.com.eifala
 ├── EifalaBackendApplication   # ponto de entrada
-└── platform                   # preocupações técnicas transversais
-    ├── ApiInfoController      # GET /api/v1/info
-    └── OpenApiConfiguration   # metadados OpenAPI
+├── platform                   # preocupações técnicas transversais (Spring)
+│   ├── ApiInfoController      # GET /api/v1/info
+│   └── OpenApiConfiguration   # metadados OpenAPI
+├── shared/domain              # DomainChecks (validações comuns do domínio)
+├── workspace/domain           # Workspace, WorkspaceStatus
+├── contact/domain             # Contact, ContactDetails
+├── integration/domain         # Channel, ChannelType, ChannelStatus
+├── conversation/domain        # Conversation, ConversationStatus
+└── messaging/domain           # Message, MessageDirection, MessageAuthorType
 ```
+
+Os pacotes `*/domain` são Java puro (sem Spring, JPA ou Jackson). Regras, invariantes e diagramas: [`docs/domain.md`](domain.md). As fronteiras e a ausência de ciclos são verificadas por ArchUnit (`DomainArchitectureTest`).
 
 ### Módulos planejados
 
-Cada módulo será criado como pacote `br.com.eifala.<module>` **somente na etapa em que receber código real**.
+Cada módulo é criado como pacote `br.com.eifala.<module>` **somente na etapa em que recebe código real**. A coluna "Estado" indica o que já existe.
 
-| Módulo | Pacote | Responsabilidade | Etapa prevista |
-|--------|--------|------------------|----------------|
-| Identity | `identity` | Autenticação, usuários, credenciais, sessões/tokens | 3 |
-| Workspace | `workspace` | Empresas (tenants), membros, papéis, configurações | 1–3 |
-| Contact | `contact` | Contatos, clientes e leads | 1–2, 10 |
-| Conversation | `conversation` | Ciclo de vida das conversas, atribuição, status | 5, 9 |
-| Messaging | `messaging` | Mensagens, envio/recebimento, normalização por canal | 5, 8 |
-| Knowledge | `knowledge` | Base de conhecimento, documentos, chunks, embeddings | 7 |
-| AI | `ai` | Orquestração de LLM, prompts, persona, abstração de provedores | 6 |
-| Integration | `integration` | Adaptadores de WhatsApp, Gmail e webhooks | 8 |
+| Módulo | Pacote | Responsabilidade | Estado |
+|--------|--------|------------------|--------|
+| Identity | `identity` | Autenticação, usuários, credenciais, sessões/tokens | Planejado (Etapa 3) |
+| Workspace | `workspace` | Empresas (tenants), membros, papéis, configurações | Domínio implementado; membros/papéis na Etapa 3 |
+| Contact | `contact` | Contatos, clientes e leads | Domínio implementado; leads na Etapa 10 |
+| Conversation | `conversation` | Ciclo de vida das conversas, atribuição, status | Domínio implementado |
+| Messaging | `messaging` | Mensagens, envio/recebimento, normalização por canal | Domínio (texto) implementado; envio na Etapa 8 |
+| Knowledge | `knowledge` | Base de conhecimento, documentos, chunks, embeddings | Planejado (Etapa 7) |
+| AI | `ai` | Orquestração de LLM, prompts, persona, abstração de provedores | Planejado (Etapa 6) |
+| Integration | `integration` | Canais; adaptadores de WhatsApp, Gmail e webhooks | Conceito de canal implementado; adaptadores na Etapa 8 |
 | Automation | `automation` | Fluxos, qualificação de leads, coleta de dados | 10 |
 | Analytics | `analytics` | Indicadores de atendimento e custos de IA | 11 |
 | Audit | `audit` | Trilha de auditoria de operações relevantes | 3, 12 |
@@ -77,14 +85,16 @@ Regras entre módulos: comunicação por API pública do módulo ou eventos de a
 Ver [ADR 0004](adr/0004-persistence-strategy.md).
 
 - **Implementado:** PostgreSQL 18.7, Flyway como dono do schema, Hibernate em modo `validate`, `open-in-view` desativado, pool Hikari configurável por variável de ambiente.
-- **Ainda não existem** migrations nem entidades; o Flyway cria apenas a tabela `flyway_schema_history`.
+- **Ainda não existem** migrations nem mapeamento de persistência; o Flyway cria apenas a tabela `flyway_schema_history`. As entidades de domínio da Etapa 1 não têm anotações JPA (ver ADR 0005).
 - **Planejado:** migrations de domínio (Etapa 2), pgvector para embeddings (Etapa 7).
 
-## 5. Isolamento entre empresas (planejado — Etapa 3)
+## 5. Isolamento entre empresas
 
-Modelo multi-tenant com banco e schema compartilhados:
+**Implementado (Etapa 1, apenas em memória):** `workspaceId` obrigatório e imutável em contato, canal, conversa e mensagem; conversas e mensagens rejeitam objetos relacionados de outro workspace. Isso **não** garante isolamento real por si só — ver limitações em [`docs/domain.md`](domain.md#7-isolamento-entre-empresas-estratégia-inicial).
 
-- Toda tabela com dados de cliente terá `workspace_id` obrigatório e índices que começam por ele.
+**Planejado (Etapas 2 e 3)** — modelo multi-tenant com banco e schema compartilhados:
+
+- Toda tabela com dados de cliente terá `workspace_id` obrigatório e índices que começam por ele, com chaves estrangeiras compostas que impeçam associações entre workspaces distintos.
 - O escopo da empresa vem da identidade autenticada, nunca de parâmetros enviados livremente pelo cliente.
 - Repositórios e casos de uso exigirão o escopo explicitamente; testes automatizados verificarão que dados de uma empresa nunca são retornados para outra.
 - Row-Level Security do PostgreSQL será avaliado como segunda camada de defesa.
@@ -124,6 +134,8 @@ Filas distribuídas, Redis, Kafka e Kubernetes não são utilizados. Serão cons
 
 - Não há autenticação: o backend não deve ser exposto publicamente nesta etapa.
 - Sem migrations de domínio; o aviso "No migrations found" do Flyway é esperado.
+- O domínio existe apenas em memória: não há persistência, API nem autorização para workspaces, contatos, canais, conversas ou mensagens.
+- O build do backend exige JDK 21 (Maven Enforcer).
 - O perfil `local` lê o `.env` da raiz automaticamente; outros ambientes devem fornecer variáveis de ambiente reais.
 - Não há CI configurado (previsto para etapas posteriores com GitHub Actions).
 - Não há testes de frontend automatizados; Playwright será introduzido quando houver fluxos de interface relevantes.

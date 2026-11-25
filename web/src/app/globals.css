@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+/*
+ * Preliminary palette. The definitive visual identity comes in a dedicated stage.
+ * Use accents sparingly: forest for identity, lime only for highlights.
+ */
+@theme {
+  --color-forest: #205b43;
+  --color-offwhite: #f5f4ee;
+  --color-graphite: #222925;
+  --color-lime: #c8e6a0;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--color-offwhite);
+  color: var(--color-graphite);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: var(--color-lime);
+  color: var(--color-graphite);
+}

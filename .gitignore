@@ -1,0 +1,51 @@
+# --- Environment and secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# --- Backend (Maven) ---
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+backend/HELP.md
+
+# --- Frontend (Next.js) ---
+web/node_modules/
+web/.next/
+web/out/
+web/build/
+web/coverage/
+web/next-env.d.ts
+web/*.tsbuildinfo
+web/.vercel/
+web/playwright-report/
+web/test-results/
+npm-debug.log*
+
+# --- IDEs ---
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/*
+!.vscode/extensions.json
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated/
+.sts4-cache/
+
+# --- Local Claude Code settings ---
+.claude/settings.local.json
+
+# --- OS and temporary files ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.swp

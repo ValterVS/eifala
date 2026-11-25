@@ -7,8 +7,8 @@ Legenda: ✅ concluída · 🔄 em revisão · ⏳ planejada
 | Etapa | Nome | Status |
 |-------|------|--------|
 | 0 | Fundação do projeto | ✅ Concluída (aprovada com ressalvas menores, tratadas na Etapa 1) |
-| 1 | Modelagem do domínio | 🔄 Em revisão |
-| 2 | Persistência e migrations | ⏳ Planejada |
+| 1 | Modelagem do domínio | ✅ Concluída |
+| 2 | Persistência e migrations | 🔄 Em revisão |
 | 3 | Autenticação, autorização e isolamento entre empresas | ⏳ Planejada |
 | 4 | Interface principal e design system | ⏳ Planejada |
 | 5 | Central de atendimento | ⏳ Planejada |
@@ -41,6 +41,17 @@ Entregue para revisão em 2026-11-25:
 - Testes unitários do domínio e testes arquiteturais com ArchUnit.
 - Documentação: [`docs/domain.md`](domain.md) e [ADR 0005](adr/0005-core-domain-model.md).
 - Sem persistência, migrations de negócio, API ou autenticação.
+
+## Etapa 2 — Persistência e migrations
+
+Entregue para revisão em 2026-11-25:
+
+- Migration `V1__create_core_domain_tables.sql` com as cinco tabelas, FKs compostas por workspace, CHECKs espelhando o domínio, índices por consulta e triggers de imutabilidade.
+- Entidades JPA separadas do domínio, mapeadores explícitos, portas de repositório por agregado e adaptadores Spring Data.
+- Concorrência otimista da conversa (`VersionedConversation` + `@Version`).
+- Testes: mapeadores, repositórios com PostgreSQL real (Testcontainers), isolamento entre workspaces via SQL direto, schema real, regras arquiteturais de persistência.
+- Documentação: [`docs/persistence.md`](persistence.md), ADRs [0006](adr/0006-persistence-model-separation.md) e [0007](adr/0007-relational-tenant-isolation-and-optimistic-locking.md).
+- Sem API de negócio, autenticação ou autorização.
 
 ## Próximas etapas
 

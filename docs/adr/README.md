@@ -11,5 +11,7 @@ Cada ADR descreve contexto, decisão e consequências. ADRs aceitos não são ed
 | [0003](0003-technology-stack.md) | Stack tecnológica inicial | Aceito |
 | [0004](0004-persistence-strategy.md) | Estratégia inicial de persistência | Aceito |
 | [0005](0005-core-domain-model.md) | Modelo de domínio central em Java puro | Aceito |
+| [0006](0006-persistence-model-separation.md) | Persistência com modelos separados, portas e adaptadores | Aceito |
+| [0007](0007-relational-tenant-isolation-and-optimistic-locking.md) | Isolamento relacional entre workspaces e concorrência otimista da conversa | Aceito |
 
 Modelo para novos ADRs: copie a estrutura de um existente (Status, Data, Contexto, Decisão, Consequências) e numere sequencialmente.

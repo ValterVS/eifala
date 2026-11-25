@@ -31,7 +31,7 @@ Plataforma comercial de atendimento inteligente com IA para pequenas e médias e
 ## 4. Stack adotada
 
 - **Backend:** Java 21, Spring Boot 4.2.0 (starters modulares, Jackson 3), Maven Wrapper, Spring Web MVC, Spring Data JPA, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1, PostgreSQL driver. Spring Security entra na Etapa 3.
-- **Testes backend:** JUnit 5, AssertJ, Mockito, Spring Boot Test (`MockMvcTester`), Testcontainers 2.x (`postgres:18.7`), ArchUnit 1.5.1 (somente teste).
+- **Testes backend:** JUnit 5, AssertJ, Mockito, Spring Boot Test (`MockMvcTester`), Testcontainers 2.x (`postgres:18.7`), ArchUnit 1.5.1 (somente teste). Testes de persistência usam `@PersistenceIntegrationTest` (contexto compartilhado, sem `@Transactional`, IDs aleatórios por teste — nunca H2 nem mocks para provar integridade).
 - **Build:** o Maven Enforcer exige JDK 21 — o build falha com outro JDK.
 - **Frontend:** Next.js 16.4.6 (App Router, Cache Components, Turbopack), React 19.3, TypeScript strict, Tailwind CSS 4, ESLint 9, npm. Playwright entra quando houver fluxos de interface relevantes.
 - **Infra local:** Docker Compose com `postgres:18.7`.
@@ -45,9 +45,12 @@ Versões e justificativas: `docs/adr/0003-technology-stack.md`. Verifique versõ
 
 ```text
 backend/   API Spring Boot — package br.com.eifala
-           platform/ (Spring, transversal) · <module>/domain/ (Java puro)
+           platform/ (Spring, transversal)
+           <module>/domain/ (Java puro) · <module>/application/port/ (contratos)
+           <module>/infrastructure/persistence/ (JPA, mapeadores, adaptadores — package-private)
+           resources/db/migration/ (Flyway)
 web/       Next.js — src/app (rotas), src/lib (acesso ao backend)
-docs/      architecture.md, domain.md, roadmap.md, adr/
+docs/      architecture.md, domain.md, persistence.md, roadmap.md, adr/
 compose.yaml, .env.example, CLAUDE.md, README.md
 ```
 
@@ -68,7 +71,14 @@ Não crie diretórios vazios nem módulos sem código real.
   - `Instant` (UTC) sempre recebido como parâmetro — nunca `Instant.now()` no domínio; a aplicação usará `Clock`.
   - `IllegalArgumentException` (argumento) / `IllegalStateException` (estado); mensagens em inglês sem dados pessoais; validar tudo antes de alterar (sem alteração parcial); `toString()` sem dados pessoais nem conteúdo de mensagens.
   - `workspaceId` obrigatório e imutável; use `DomainChecks.requireSameWorkspace` para consistência. Isso não substitui integridade no banco nem autorização.
-- **Persistência:** schema exclusivamente via Flyway (`db/migration/V<n>__<description>.sql`); `ddl-auto=validate`; `open-in-view=false`; nunca editar migration já aplicada.
+- **Persistência:** schema exclusivamente via Flyway (`db/migration/V<n>__<description>.sql`); `ddl-auto=validate`; `open-in-view=false`; nunca editar migration já aplicada (V1 já foi aplicada; mudanças exigem V2+). Ver `docs/persistence.md` e ADRs 0006/0007:
+  - Entidades `<X>JpaEntity` separadas do domínio, package-private; mapeadores `<X>Mapper` explícitos em Java puro; leitura sempre via `restore(...)`; sem MapStruct, Lombok, reflexão ou `BaseEntity`.
+  - Portas em `application/port`; leituras de agregados de tenant **sempre** com `workspaceId`; listagens com `PageQuery` e ordenação determinística; nada de `findAll` global.
+  - Repositórios Spring Data estendem a interface marcadora `Repository` (não `JpaRepository`). Criação com `EntityManager.persist` (nunca `merge`/upsert); atualização localiza por `(workspace_id, id)`.
+  - Sem `@ManyToOne`/`@OneToMany` entre agregados, sem cascade, sem `orphanRemoval`; IDs escalares.
+  - FKs compostas `(workspace_id, x_id)` para toda referência entre agregados de tenant; enums como `VARCHAR` + `CHECK`; instantes `TIMESTAMPTZ` truncados para microssegundos (`PersistenceInstants`).
+  - `Conversation` usa concorrência otimista: leia `VersionedConversation`, atualize com `update(conversation, expectedVersion)`. Não recarregue a versão mais recente para aplicar um estado antigo.
+  - Mensagens são imutáveis (sem update/delete; trigger no banco). Integridade relacional não é autorização.
 - **Multi-tenant (a partir da Etapa 3):** `workspace_id` em toda tabela de dados de cliente; escopo vem da identidade autenticada; testes de isolamento obrigatórios.
 - **Integrações/webhooks:** idempotentes (deduplicação por ID externo), validação de assinatura, adaptadores no módulo `integration`.
 - **IA:** acesso via abstração própria do módulo `ai`; registrar consumo e custo por empresa.
@@ -92,6 +102,7 @@ Neste ambiente Windows o JDK padrão no PATH pode não ser o 21. Para o backend,
 ```bash
 cd backend && ./mvnw verify                # todos os testes + build; requer JDK 21 e Docker (Testcontainers)
 cd backend && ./mvnw test -Dtest='*.domain.*Test,DomainArchitectureTest'   # domínio + arquitetura, sem Docker
+cd backend && ./mvnw test -Dtest='*RepositoryAdapterTests,TenantIsolationTests,DatabaseSchemaTests'   # persistência (Docker)
 cd web && npm run lint && npm run typecheck && npm run build
 docker compose config --quiet              # valida o compose.yaml
 ```

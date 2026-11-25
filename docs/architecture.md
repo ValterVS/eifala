@@ -15,11 +15,11 @@ O Ei, fala! é uma plataforma de atendimento inteligente para pequenas e médias
                                                └─► (futuro) WhatsApp Cloud API, provedores de LLM/embeddings, Gmail API
 ```
 
-| Componente | Estado atual (Etapa 1) |
+| Componente | Estado atual (Etapa 2) |
 |------------|-------------------|
-| `eifala-backend` | **Implementado:** aplicação Spring Boot, endpoint de identificação, health checks, OpenAPI (perfil local), conexão PostgreSQL, Flyway configurado; núcleo do domínio em Java puro (workspace, contato, canal, conversa, mensagem) — ainda sem persistência nem API. |
+| `eifala-backend` | **Implementado:** aplicação Spring Boot, endpoint de identificação, health checks, OpenAPI (perfil local), conexão PostgreSQL, Flyway configurado; núcleo do domínio em Java puro (workspace, contato, canal, conversa, mensagem) e sua persistência (migration V1, repositórios, isolamento relacional entre workspaces) — ainda sem API de negócio nem autenticação. |
 | `eifala-web` | **Implementado:** página inicial mínima que consulta o backend em tempo real. |
-| PostgreSQL | **Implementado:** Docker Compose local com volume persistente e health check. Sem tabelas de negócio. |
+| PostgreSQL | **Implementado:** Docker Compose local com volume persistente e health check. Tabelas `workspaces`, `contacts`, `channels`, `conversations`, `messages` (Flyway V1). |
 | Integrações externas | **Planejado.** Nenhuma integração existe. |
 
 ## 2. Monólito modular
@@ -42,7 +42,7 @@ br.com.eifala
 └── messaging/domain           # Message, MessageDirection, MessageAuthorType
 ```
 
-Os pacotes `*/domain` são Java puro (sem Spring, JPA ou Jackson). Regras, invariantes e diagramas: [`docs/domain.md`](domain.md). As fronteiras e a ausência de ciclos são verificadas por ArchUnit (`DomainArchitectureTest`).
+Cada módulo de negócio também tem `application/port` (contratos de repositório) e `infrastructure/persistence` (entidades JPA, mapeadores e adaptadores, todos package-private) — ver [`docs/persistence.md`](persistence.md). Os pacotes `*/domain` são Java puro (sem Spring, JPA ou Jackson). Regras, invariantes e diagramas: [`docs/domain.md`](domain.md). As fronteiras e a ausência de ciclos são verificadas por ArchUnit (`DomainArchitectureTest`).
 
 ### Módulos planejados
 
@@ -69,7 +69,8 @@ Camadas são introduzidas conforme a necessidade, sem pacotes vazios:
 - **Web/API:** controllers REST, DTOs de entrada/saída, validação (Bean Validation). Não contém regra de negócio.
 - **Aplicação:** casos de uso, transações, orquestração entre domínio e portas externas, verificação de autorização e de escopo da empresa.
 - **Domínio:** entidades, value objects e regras de negócio, sem dependência de frameworks web.
-- **Persistência/Infra:** repositórios Spring Data, adaptadores para serviços externos.
+- **Aplicação (portas):** implementado como `application/port` — interfaces de repositório; ainda não há serviços de aplicação.
+- **Persistência/Infra:** implementado como `infrastructure/persistence` — entidades JPA, mapeadores explícitos e adaptadores; privados ao módulo.
 
 Regras entre módulos: comunicação por API pública do módulo ou eventos de aplicação; nunca acesso direto a repositórios de outro módulo.
 
@@ -85,19 +86,22 @@ Regras entre módulos: comunicação por API pública do módulo ou eventos de a
 Ver [ADR 0004](adr/0004-persistence-strategy.md).
 
 - **Implementado:** PostgreSQL 18.7, Flyway como dono do schema, Hibernate em modo `validate`, `open-in-view` desativado, pool Hikari configurável por variável de ambiente.
-- **Ainda não existem** migrations nem mapeamento de persistência; o Flyway cria apenas a tabela `flyway_schema_history`. As entidades de domínio da Etapa 1 não têm anotações JPA (ver ADR 0005).
-- **Planejado:** migrations de domínio (Etapa 2), pgvector para embeddings (Etapa 7).
+- **Implementado (Etapa 2):** migration `V1__create_core_domain_tables.sql`, entidades JPA separadas do domínio, mapeadores explícitos, repositórios por agregado e concorrência otimista na conversa. Detalhes: [`docs/persistence.md`](persistence.md), ADRs [0006](adr/0006-persistence-model-separation.md) e [0007](adr/0007-relational-tenant-isolation-and-optimistic-locking.md).
+- **Planejado:** pgvector para embeddings (Etapa 7).
 
 ## 5. Isolamento entre empresas
 
-**Implementado (Etapa 1, apenas em memória):** `workspaceId` obrigatório e imutável em contato, canal, conversa e mensagem; conversas e mensagens rejeitam objetos relacionados de outro workspace. Isso **não** garante isolamento real por si só — ver limitações em [`docs/domain.md`](domain.md#7-isolamento-entre-empresas-estratégia-inicial).
+Modelo multi-tenant com banco e schema compartilhados.
 
-**Planejado (Etapas 2 e 3)** — modelo multi-tenant com banco e schema compartilhados:
+**Implementado:**
+- Etapa 1 (domínio, em memória): `workspaceId` obrigatório e imutável; conversas e mensagens rejeitam objetos de outro workspace.
+- Etapa 2 (banco): `workspace_id` em todas as tabelas de tenant, FKs compostas que impedem referências entre workspaces, `workspace_id` imutável por trigger, contratos de leitura que exigem `workspaceId` e atualizações localizadas por `(workspace_id, id)`. Provado com SQL direto em `TenantIsolationTests`.
 
-- Toda tabela com dados de cliente terá `workspace_id` obrigatório e índices que começam por ele, com chaves estrangeiras compostas que impeçam associações entre workspaces distintos.
-- O escopo da empresa vem da identidade autenticada, nunca de parâmetros enviados livremente pelo cliente.
-- Repositórios e casos de uso exigirão o escopo explicitamente; testes automatizados verificarão que dados de uma empresa nunca são retornados para outra.
+**Planejado (Etapa 3):**
+- O escopo da empresa virá da identidade autenticada, nunca de parâmetros enviados livremente pelo cliente.
 - Row-Level Security do PostgreSQL será avaliado como segunda camada de defesa.
+
+Integridade relacional não é autorização: **o isolamento multi-tenant completo ainda não está implementado.**
 
 ## 6. Integrações futuras (planejado)
 
@@ -133,8 +137,8 @@ Filas distribuídas, Redis, Kafka e Kubernetes não são utilizados. Serão cons
 ## 9. Decisões e limitações iniciais
 
 - Não há autenticação: o backend não deve ser exposto publicamente nesta etapa.
-- Sem migrations de domínio; o aviso "No migrations found" do Flyway é esperado.
-- O domínio existe apenas em memória: não há persistência, API nem autorização para workspaces, contatos, canais, conversas ou mensagens.
+- Não há API de negócio nem autorização: os repositórios existem, mas nenhum caso de uso os expõe.
+- `assigned_agent_id` e `author_id` de atendentes não têm FK (não existe tabela de usuários).
 - O build do backend exige JDK 21 (Maven Enforcer).
 - O perfil `local` lê o `.env` da raiz automaticamente; outros ambientes devem fornecer variáveis de ambiente reais.
 - Não há CI configurado (previsto para etapas posteriores com GitHub Actions).

@@ -1,6 +1,6 @@
 # Domínio do Ei, fala!
 
-Este documento descreve o núcleo do domínio de atendimento **implementado na Etapa 1**: classes Java puras em `backend/src/main/java/br/com/eifala/*/domain`, sem Spring, JPA, Jackson ou SDKs externos. Ainda **não há persistência, API HTTP nem autorização** para esses conceitos. Decisões formais: [ADR 0005](adr/0005-core-domain-model.md).
+Este documento descreve o núcleo do domínio de atendimento **implementado na Etapa 1**: classes Java puras em `backend/src/main/java/br/com/eifala/*/domain`, sem Spring, JPA, Jackson ou SDKs externos. A persistência foi implementada na Etapa 2 **sem alterar o domínio** ([`docs/persistence.md`](persistence.md)); ainda **não há API HTTP nem autorização** para esses conceitos. Decisões formais: [ADR 0005](adr/0005-core-domain-model.md).
 
 ## 1. Glossário
 
@@ -63,7 +63,7 @@ erDiagram
 
 ## 4. Entidades
 
-Todas as entidades: construtores privados, criação por métodos de fábrica (`create`/`start…`/`received…`/`produced…`) e reconstituição por `restore(...)`, que revalida todas as invariantes (será usado pela persistência na Etapa 2). Não há setters públicos. Igualdade por `id`.
+Todas as entidades: construtores privados, criação por métodos de fábrica (`create`/`start…`/`received…`/`produced…`) e reconstituição por `restore(...)`, que revalida todas as invariantes (usado pelos mapeadores de persistência desde a Etapa 2). Não há setters públicos. Igualdade por `id`.
 
 ### Workspace
 
@@ -199,7 +199,7 @@ Mensagens são imutáveis: todos os campos são `final` e não há operações d
 - **A presença de `workspaceId`, isoladamente, não garante isolamento real.** As verificações acima só valem quando os objetos relacionados são carregados corretamente e passados ao domínio.
 - `restore(...)` aceita identificadores crus; ele não consegue verificar se os objetos referenciados pertencem ao mesmo workspace.
 - Um `workspaceId` recebido de fora (por exemplo, numa requisição) **não é prova de autorização**.
-- **Etapa 2:** integridade na persistência — chaves estrangeiras compostas (ex.: `(workspace_id, contact_id)`) que impeçam associações entre workspaces distintos, e consultas sempre filtradas por workspace.
+- **Etapa 2 (implementado):** chaves estrangeiras compostas impedem no PostgreSQL associações entre workspaces distintos, inclusive para objetos criados com `restore(...)`; repositórios sempre filtram por workspace. Ver [`docs/persistence.md`](persistence.md#10-isolamento-entre-workspaces).
 - **Etapa 3:** autorização baseada na identidade autenticada e no workspace ao qual o usuário pertence; testes de isolamento entre workspaces.
 
 ## 8. Erros
@@ -214,7 +214,7 @@ Mensagens são imutáveis: todos os campos são `final` e não há operações d
 
 | Tema | Etapa prevista |
 |------|----------------|
-| Mapeamento para tabelas, migrations, FKs compostas por workspace, concorrência otimista (versão) | 2 |
+| Mapeamento para tabelas, migrations, FKs compostas por workspace, concorrência otimista (versão) | Implementado na Etapa 2 |
 | Usuários/atendentes, papéis, autorização por workspace, efeito da desativação de workspace nas operações | 3 |
 | Indicador de última atividade da conversa, ordenação de mensagens para exibição | 5 |
 | Política de mensagem recebida após encerramento (nova conversa automática), reabertura | 5/8 |

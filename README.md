@@ -4,7 +4,7 @@
 
 O Ei, fala! é uma plataforma de atendimento inteligente com inteligência artificial, voltada inicialmente para pequenas e médias empresas brasileiras. O objetivo é centralizar, automatizar e melhorar a comunicação entre empresas e seus clientes — com respostas fundamentadas nas informações de cada empresa e transferência para atendimento humano quando necessário.
 
-> **Estado atual:** Etapa 1 (modelagem do domínio), em revisão. O núcleo do domínio de atendimento existe em Java puro e é coberto por testes, mas ainda não há persistência, API de negócio ou autenticação. Veja o [roadmap](docs/roadmap.md).
+> **Estado atual:** Etapa 2 (persistência e migrations), em revisão. O domínio de atendimento existe em Java puro e é persistido no PostgreSQL com isolamento relacional entre workspaces, mas ainda não há API de negócio, autenticação ou autorização. Veja o [roadmap](docs/roadmap.md).
 
 ## Objetivos do produto
 
@@ -35,8 +35,11 @@ eifala/
 ├── backend/            # API Spring Boot (eifala-backend)
 │   ├── src/main/java/br/com/eifala/
 │   │   ├── platform/            # identificação da API, OpenAPI
-│   │   └── */domain/            # domínio em Java puro (workspace, contact, integration, conversation, messaging, shared)
-│   ├── src/main/resources/      # application.yaml, application-local.yaml
+│   │   └── <module>/            # workspace, contact, integration, conversation, messaging, shared
+│   │       ├── domain/          # domínio em Java puro
+│   │       ├── application/port # contratos de repositório
+│   │       └── infrastructure/persistence  # JPA, mapeadores, adaptadores
+│   ├── src/main/resources/      # application.yaml, application-local.yaml, db/migration/
 │   └── src/test/java/br/com/eifala/
 ├── web/                # Aplicação Next.js (eifala-web)
 │   └── src/
@@ -46,6 +49,7 @@ eifala/
 │   ├── adr/            # decisões arquiteturais
 │   ├── architecture.md
 │   ├── domain.md
+│   ├── persistence.md
 │   └── roadmap.md
 ├── compose.yaml        # PostgreSQL local
 ├── .env.example        # modelo de variáveis de ambiente
@@ -162,8 +166,8 @@ npm run build
 
 ## Limitações atuais
 
-- O domínio (workspace, contato, canal, conversa, mensagem) existe apenas em memória: não há persistência, API de negócio, autenticação, IA, integrações ou interface de atendimento.
-- Não existem migrations; o Flyway registra o aviso "No migrations found", que é esperado nesta etapa.
+- O domínio é persistido (migration V1), mas não há API de negócio, autenticação, autorização, IA, integrações ou interface de atendimento.
+- Integridade relacional entre workspaces não substitui autorização: o isolamento multi-tenant completo depende da Etapa 3.
 - Não há testes automatizados de frontend nem pipeline de CI.
 - O backend não deve ser exposto publicamente até a etapa de autenticação.
 - A identidade visual é preliminar.
@@ -172,6 +176,7 @@ npm run build
 
 - [Arquitetura](docs/architecture.md)
 - [Domínio](docs/domain.md)
+- [Persistência](docs/persistence.md)
 - [Decisões arquiteturais (ADRs)](docs/adr/README.md)
 - [Roadmap](docs/roadmap.md)
 - [Regras de desenvolvimento (CLAUDE.md)](CLAUDE.md)

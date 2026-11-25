@@ -54,7 +54,7 @@ eifala/
 
 | Ferramenta | Versão | Observação |
 |------------|--------|------------|
-| JDK | 21 | Maven não precisa ser instalado: use o Maven Wrapper (`mvnw`). |
+| JDK | 21 | Maven não precisa ser instalado: use o Maven Wrapper (`mvnw`). O build falha com mensagem explícita (Maven Enforcer) se executado com outro JDK. |
 | Node.js | 20.9 ou superior (validado com 24.19) | Inclui o npm. |
 | Docker + Docker Compose | Docker Desktop recente (validado com Docker 29.8 / Compose 5.5) | Necessário para o banco local e para os testes do backend. |
 | Git | qualquer versão recente | |

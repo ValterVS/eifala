@@ -1,0 +1,30 @@
+# Ei, fala! — local development infrastructure.
+# Usage: copy .env.example to .env, then `docker compose up -d`.
+
+name: eifala
+
+services:
+  postgres:
+    # Official image pinned to an exact patch version.
+    # Can later be swapped for pgvector/pgvector on the same major version (see docs/adr).
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${EIFALA_DB_NAME:-eifala}
+      POSTGRES_USER: ${EIFALA_DB_USERNAME:-eifala}
+      POSTGRES_PASSWORD: ${EIFALA_DB_PASSWORD:?Set EIFALA_DB_PASSWORD in .env (see .env.example)}
+    ports:
+      # Bound to localhost only: the database is not reachable from other machines.
+      - "127.0.0.1:${EIFALA_DB_PORT:-5434}:5432"
+    volumes:
+      # PostgreSQL 18+ images store data under /var/lib/postgresql/<major>/docker.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

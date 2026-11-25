@@ -1,0 +1,41 @@
+# Base configuration shared by every environment.
+# Defaults here must be safe: nothing sensitive is exposed unless a profile enables it.
+# Secrets always come from environment variables (see ../.env.example).
+
+spring:
+  application:
+    name: eifala-backend
+  datasource:
+    url: jdbc:postgresql://${EIFALA_DB_HOST:localhost}:${EIFALA_DB_PORT:5434}/${EIFALA_DB_NAME:eifala}
+    username: ${EIFALA_DB_USERNAME:eifala}
+    password: ${EIFALA_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${EIFALA_DB_POOL_SIZE:10}
+  jpa:
+    # Schema is owned by Flyway migrations; Hibernate only validates it.
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  port: ${EIFALA_BACKEND_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+# API documentation is disabled by default and enabled only in the local profile.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

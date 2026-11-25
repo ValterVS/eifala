@@ -1,0 +1,24 @@
+# Local development profile.
+# Activated automatically by `./mvnw spring-boot:run` (see pom.xml).
+
+spring:
+  config:
+    import:
+      # Reads the repository-level .env (not versioned) so backend and Docker Compose share the same values.
+      # Real environment variables still take precedence.
+      - optional:file:../.env[.properties]
+
+management:
+  endpoint:
+    health:
+      show-components: always
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  level:
+    br.com.eifala: debug

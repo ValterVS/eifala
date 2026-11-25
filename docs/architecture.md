@@ -1,0 +1,129 @@
+# Arquitetura do Ei, fala!
+
+> Toda boa conexão começa com uma conversa.
+
+Este documento descreve a arquitetura **implementada** e a arquitetura **planejada**. Cada seção indica claramente o que já existe no código. Decisões formais estão em [`docs/adr/`](adr/README.md).
+
+## 1. Visão geral
+
+O Ei, fala! é uma plataforma de atendimento inteligente para pequenas e médias empresas brasileiras: centraliza conversas com clientes (inicialmente via WhatsApp Cloud API oficial), automatiza respostas com IA fundamentada na base de conhecimento de cada empresa e permite transferência para atendimento humano.
+
+```text
+ Navegador ──► eifala-web (Next.js) ──► eifala-backend (Spring Boot) ──► PostgreSQL
+                 Server Components        monólito modular               (Flyway)
+                                               │
+                                               └─► (futuro) WhatsApp Cloud API, provedores de LLM/embeddings, Gmail API
+```
+
+| Componente | Estado na Etapa 0 |
+|------------|-------------------|
+| `eifala-backend` | **Implementado:** aplicação Spring Boot, endpoint de identificação, health checks, OpenAPI (perfil local), conexão PostgreSQL, Flyway configurado. |
+| `eifala-web` | **Implementado:** página inicial mínima que consulta o backend em tempo real. |
+| PostgreSQL | **Implementado:** Docker Compose local com volume persistente e health check. Sem tabelas de negócio. |
+| Integrações externas | **Planejado.** Nenhuma integração existe. |
+
+## 2. Monólito modular
+
+O backend é um único artefato implantável, organizado por módulos de negócio (ver [ADR 0002](adr/0002-modular-monolith.md)).
+
+### Implementado
+
+```text
+br.com.eifala
+├── EifalaBackendApplication   # ponto de entrada
+└── platform                   # preocupações técnicas transversais
+    ├── ApiInfoController      # GET /api/v1/info
+    └── OpenApiConfiguration   # metadados OpenAPI
+```
+
+### Módulos planejados
+
+Cada módulo será criado como pacote `br.com.eifala.<module>` **somente na etapa em que receber código real**.
+
+| Módulo | Pacote | Responsabilidade | Etapa prevista |
+|--------|--------|------------------|----------------|
+| Identity | `identity` | Autenticação, usuários, credenciais, sessões/tokens | 3 |
+| Workspace | `workspace` | Empresas (tenants), membros, papéis, configurações | 1–3 |
+| Contact | `contact` | Contatos, clientes e leads | 1–2, 10 |
+| Conversation | `conversation` | Ciclo de vida das conversas, atribuição, status | 5, 9 |
+| Messaging | `messaging` | Mensagens, envio/recebimento, normalização por canal | 5, 8 |
+| Knowledge | `knowledge` | Base de conhecimento, documentos, chunks, embeddings | 7 |
+| AI | `ai` | Orquestração de LLM, prompts, persona, abstração de provedores | 6 |
+| Integration | `integration` | Adaptadores de WhatsApp, Gmail e webhooks | 8 |
+| Automation | `automation` | Fluxos, qualificação de leads, coleta de dados | 10 |
+| Analytics | `analytics` | Indicadores de atendimento e custos de IA | 11 |
+| Audit | `audit` | Trilha de auditoria de operações relevantes | 3, 12 |
+
+### Responsabilidades das camadas (dentro de cada módulo)
+
+Camadas são introduzidas conforme a necessidade, sem pacotes vazios:
+
+- **Web/API:** controllers REST, DTOs de entrada/saída, validação (Bean Validation). Não contém regra de negócio.
+- **Aplicação:** casos de uso, transações, orquestração entre domínio e portas externas, verificação de autorização e de escopo da empresa.
+- **Domínio:** entidades, value objects e regras de negócio, sem dependência de frameworks web.
+- **Persistência/Infra:** repositórios Spring Data, adaptadores para serviços externos.
+
+Regras entre módulos: comunicação por API pública do módulo ou eventos de aplicação; nunca acesso direto a repositórios de outro módulo.
+
+## 3. Frontend
+
+- Next.js 16 (App Router) com Cache Components e Partial Prerendering.
+- **Implementado:** a página inicial é um shell estático (nome, descrição, slogan) com o status da API transmitido por requisição (`<Suspense>` + `connection()`), obtido em `src/lib/backend-status.ts` por uma chamada real a `GET /api/v1/info` com timeout de 3 s.
+- A chamada ocorre **no servidor Next.js**: o navegador não conhece o endereço da API e não há CORS configurado no backend.
+- **Planejado:** design system e interface principal (Etapa 4), central de atendimento (Etapa 5). A estratégia de autenticação web (BFF com cookies `HttpOnly` vs. tokens) será decidida na Etapa 3.
+
+## 4. Persistência
+
+Ver [ADR 0004](adr/0004-persistence-strategy.md).
+
+- **Implementado:** PostgreSQL 18.7, Flyway como dono do schema, Hibernate em modo `validate`, `open-in-view` desativado, pool Hikari configurável por variável de ambiente.
+- **Ainda não existem** migrations nem entidades; o Flyway cria apenas a tabela `flyway_schema_history`.
+- **Planejado:** migrations de domínio (Etapa 2), pgvector para embeddings (Etapa 7).
+
+## 5. Isolamento entre empresas (planejado — Etapa 3)
+
+Modelo multi-tenant com banco e schema compartilhados:
+
+- Toda tabela com dados de cliente terá `workspace_id` obrigatório e índices que começam por ele.
+- O escopo da empresa vem da identidade autenticada, nunca de parâmetros enviados livremente pelo cliente.
+- Repositórios e casos de uso exigirão o escopo explicitamente; testes automatizados verificarão que dados de uma empresa nunca são retornados para outra.
+- Row-Level Security do PostgreSQL será avaliado como segunda camada de defesa.
+
+## 6. Integrações futuras (planejado)
+
+- **WhatsApp Cloud API oficial (Etapa 8):** webhooks com validação de assinatura, processamento **idempotente** (deduplicação por ID da mensagem do provedor) e resposta rápida ao webhook com processamento posterior.
+- **Provedores de LLM e embeddings (Etapas 6–7):** acessados por uma abstração própria do módulo `ai`, permitindo trocar ou combinar provedores; registro de tokens e custo por empresa para controle de gastos (Etapa 11).
+- **Gmail API com OAuth (futuro):** tokens armazenados cifrados, escopos mínimos.
+- **Deploy (Etapa 13):** Vercel para o frontend e AWS para backend e banco. Nada disso está configurado.
+
+Filas distribuídas, Redis, Kafka e Kubernetes não são utilizados. Serão considerados apenas mediante necessidade medida.
+
+## 7. Segurança e privacidade
+
+### Implementado
+
+- Credenciais apenas por variáveis de ambiente; `.env` não é versionado; `.env.example` contém somente valores ilustrativos.
+- Actuator expõe **apenas** `health` (com `liveness`/`readiness`), sem detalhes de componentes fora do perfil local. Endpoints como `env`, `beans`, `configprops`, `heapdump` não são expostos — verificado por teste automatizado.
+- Swagger/OpenAPI **desativado por padrão**; habilitado apenas no perfil `local`.
+- O endpoint `/api/v1/info` retorna somente nome, descrição e versão do produto.
+- PostgreSQL local publicado apenas em `127.0.0.1`.
+
+### Planejado
+
+- Spring Security com autenticação e autorização por papel e por empresa (Etapa 3).
+- LGPD: minimização de dados pessoais, base legal por finalidade, política de retenção, exportação e exclusão de dados do titular, mascaramento de dados pessoais em logs, cuidado ao enviar dados pessoais a provedores de IA (Etapa 12).
+- Auditoria de operações sensíveis (módulo `audit`).
+- Cifragem de segredos de integração (tokens de WhatsApp/Gmail) em repouso.
+
+## 8. Observabilidade
+
+- **Implementado:** health checks do Actuator (`/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`) e logs padrão do Spring Boot.
+- **Planejado:** logs estruturados com identificador de correlação por requisição e por conversa, métricas de atendimento e custos de IA (Etapa 11).
+
+## 9. Decisões e limitações iniciais
+
+- Não há autenticação: o backend não deve ser exposto publicamente nesta etapa.
+- Sem migrations de domínio; o aviso "No migrations found" do Flyway é esperado.
+- O perfil `local` lê o `.env` da raiz automaticamente; outros ambientes devem fornecer variáveis de ambiente reais.
+- Não há CI configurado (previsto para etapas posteriores com GitHub Actions).
+- Não há testes de frontend automatizados; Playwright será introduzido quando houver fluxos de interface relevantes.

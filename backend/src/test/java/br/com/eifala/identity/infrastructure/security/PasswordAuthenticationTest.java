@@ -7,6 +7,7 @@ import br.com.eifala.identity.application.port.CredentialRepository;
 import br.com.eifala.identity.application.port.UserRepository;
 import br.com.eifala.identity.domain.EmailAddress;
 import br.com.eifala.identity.domain.PasswordCredential;
+import br.com.eifala.identity.domain.PasswordPolicy;
 import br.com.eifala.identity.domain.User;
 import java.time.Instant;
 import java.util.HashMap;
@@ -77,10 +78,70 @@ class PasswordAuthenticationTest {
     }
 
     @Test
-    void equivalentUnicodeFormsOfThePasswordMatch() {
-        String hash = realEncoder.encode("senha-forte-ção-2026");
+    void canonicallyEquivalentUnicodeFormsOfThePasswordMatch() {
+        String composed = "senha-forte-ção-2026"; // "ção" as precomposed characters (NFC)
+        String decomposed = "senha-forte-ção-2026"; // the same text with combining marks (NFD)
+        assertThat(composed).isNotEqualTo(decomposed);
 
-        assertThat(realEncoder.matches("senha-forte-ção-2026", hash)).isTrue();
+        String hash = realEncoder.encode(composed);
+
+        assertThat(realEncoder.matches(decomposed, hash)).isTrue();
+        assertThat(realEncoder.matches(composed, hash)).isTrue();
+        assertThat(realEncoder.matches("senha-forte-cao-2026", hash)).isFalse(); // accents still matter
+    }
+
+    /**
+     * NFKC also folds compatibility characters (full-width letters, ligatures) into their plain form.
+     * This is intentional: the same visible password typed on different keyboards or input methods must
+     * produce the same hash input. Case and accents are never folded.
+     */
+    @Test
+    void compatibilityFormsAreFoldedIntentionally() {
+        String hash = realEncoder.encode("conta segura 2026");
+
+        assertThat(realEncoder.matches("ｃｏｎｔａ segura 2026", hash)).isTrue(); // full-width
+        assertThat(realEncoder.matches("Conta segura 2026", hash)).isFalse();
+    }
+
+    /** Provisioning hashes the policy-normalized value; login normalizes again: both end at the same input. */
+    @Test
+    void provisioningAndLoginUseTheSameNormalization() {
+        UUID id = UUID.randomUUID();
+        User user = User.create(id, EmailAddress.of("unicode-" + id + "@exemplo.com"), "Pessoa", T0);
+        users.put(id, user);
+        String typedAtProvisioning = "café com pão de queijo"; // "café" with a combining accent
+        String hash = new SpringPasswordHasher(realEncoder).hash(PasswordPolicy.requireAcceptable(typedAtProvisioning));
+        credentials.put(id, PasswordCredential.create(id, hash, T0));
+
+        Authentication result = manager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
+                user.email().value(), "café com pão de queijo"));
+
+        assertThat(((AccountUserDetails) result.getPrincipal()).userId()).isEqualTo(id);
+    }
+
+    /**
+     * A hash produced by the current scheme (Argon2id after NFKC) and stored before any later change must
+     * keep verifying: changing the normalization or the encoder silently would lock existing users out.
+     */
+    @Test
+    void existingHashesKeepVerifying() {
+        String storedBeforehand =
+                "{argon2}$argon2id$v=19$m=19456,t=2,p=1$84hBOaE4NttouNhMNq4xvw$wpLb+Oufo+SYnhYJPxp5DTTGtBXzAbPK83RBbgIlR3M";
+
+        assertThat(realEncoder.matches("Fala, Conceição! 2026", storedBeforehand)).isTrue();
+        assertThat(realEncoder.matches("Fala, Conceição! 2026", storedBeforehand)).isTrue();
+        assertThat(realEncoder.matches("Fala, Conceicao! 2026", storedBeforehand)).isFalse();
+        assertThat(realEncoder.upgradeEncoding(storedBeforehand)).isFalse();
+    }
+
+    /** Stored passwords have at most 128 code points; longer input is verified in full, never cut down. */
+    @Test
+    void inputLongerThanThePolicyMaximumNeverMatchesItsPrefix() {
+        String stored = "p".repeat(PasswordPolicy.MAX_LENGTH);
+        String hash = realEncoder.encode(PasswordPolicy.requireAcceptable(stored));
+
+        assertThat(realEncoder.matches(stored + "x", hash)).isFalse();
+        assertThat(realEncoder.matches(stored, hash)).isTrue();
     }
 
     @Test

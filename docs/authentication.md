@@ -37,6 +37,12 @@ flowchart LR
 | Composição | sem regras arbitrárias (maiúsculas, símbolos etc.) | NIST SP 800-63B. Espaços e qualquer caractere são aceitos, exceto NUL. |
 | Entrada no login | e-mail até 320 e senha até 1024 caracteres (Bean Validation) | Limita o trabalho por requisição. |
 
+**Equivalência Unicode (intencional).** Com NFKC, sequências canonicamente equivalentes (por exemplo, `ç` pré-composto e `c` + cedilha combinante) e formas de compatibilidade (letras de largura total, ligaduras como `ﬁ`) viram a mesma entrada do hash. Maiúsculas/minúsculas e acentos **não** são igualados: `Conceição` e `Conceicao` são senhas diferentes. A escolha evita que a mesma senha visível falhe por causa do teclado ou do sistema operacional.
+
+**Mesma estratégia em todos os caminhos.** O provisionamento grava o hash de `PasswordPolicy.requireAcceptable(senha)`, que já vem normalizado, e o `NormalizingPasswordEncoder` normaliza de novo. A NFKC é idempotente, então nada muda. O login passa pelo mesmo encoder. Uma senha digitada no login com mais de 128 pontos de código é verificada por inteiro e nunca casa com uma senha gravada, porque nenhuma senha gravada passa de 128.
+
+**Compatibilidade com credenciais existentes.** O teste `PasswordAuthenticationTest.existingHashesKeepVerifying` guarda um hash gerado pelo esquema atual e exige que ele continue sendo aceito. Qualquer mudança futura de normalização ou de parâmetros que invalide senhas existentes quebra esse teste. Mudanças de parâmetros devem usar um novo identificador no `DelegatingPasswordEncoder` e rehash no login, nunca uma troca silenciosa.
+
 O BCrypt foi descartado porque limita a entrada a 72 bytes. Pendência antes do lançamento público: checagem de senhas vazadas (por exemplo, com `CompromisedPasswordChecker`, API k-anônima).
 
 ## 4. Login

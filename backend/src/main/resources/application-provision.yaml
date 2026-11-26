@@ -1,0 +1,13 @@
+# Administrative provisioning profile (see docs/authentication.md, "Provisionamento inicial").
+# Activate together with the environment profile, e.g. --spring.profiles.active=local,provision.
+# Runs ProvisioningCommand once and exits: no web server, no banner.
+
+spring:
+  main:
+    web-application-type: none
+    banner-mode: off
+
+logging:
+  level:
+    root: warn
+    org.flywaydb: info

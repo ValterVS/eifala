@@ -12,6 +12,7 @@ import org.springframework.session.config.SessionRepositoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.support.GenericConversionService;
+import org.springframework.core.env.Environment;
 import org.springframework.core.serializer.support.DeserializingConverter;
 import org.springframework.core.serializer.support.SerializingConverter;
 import org.springframework.http.HttpMethod;
@@ -122,30 +123,36 @@ class SecurityConfiguration {
      * SameSite=Lax and Secure outside local development.
      */
     @Bean
-    CookieCsrfTokenRepository csrfTokenRepository(@Value("${eifala.security.cookies.secure:true}") boolean secure) {
+    CookieCsrfTokenRepository csrfTokenRepository(CookieSecuritySettings cookieSettings) {
         CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         repository.setCookieName(CSRF_COOKIE);
         repository.setHeaderName(CSRF_HEADER);
         repository.setCookiePath("/");
-        repository.setCookieCustomizer(cookie -> cookie.secure(secure).sameSite("Lax"));
+        repository.setCookieCustomizer(cookie -> cookie.secure(cookieSettings.secure()).sameSite("Lax"));
         return repository;
+    }
+
+    /** Cookie settings, validated at startup: an insecure or inconsistent combination stops the application. */
+    @Bean
+    CookieSecuritySettings cookieSecuritySettings(
+            @Value("${eifala.security.session.cookie-name:__Host-eifala_session}") String cookieName,
+            @Value("${eifala.security.cookies.secure:true}") boolean secure, Environment environment) {
+        return CookieSecuritySettings.validated(cookieName, secure, environment);
     }
 
     /**
      * Session cookie, defined explicitly so that every environment (including tests without an embedded
      * server) uses the same settings: HttpOnly, SameSite=Lax, Path=/, no Domain (host-only), no Max-Age
      * (ends with the browser session; the server enforces the real limits), Secure outside local
-     * development. In production its name carries the {@code __Host-} prefix.
+     * development. In production its name carries the {@code __Host-} prefix (see {@link CookieSecuritySettings}).
      */
     @Bean
-    CookieSerializer sessionCookieSerializer(
-            @Value("${eifala.security.session.cookie-name:__Host-eifala_session}") String cookieName,
-            @Value("${eifala.security.cookies.secure:true}") boolean secure) {
+    CookieSerializer sessionCookieSerializer(CookieSecuritySettings cookieSettings) {
         DefaultCookieSerializer serializer = new DefaultCookieSerializer();
-        serializer.setCookieName(cookieName);
+        serializer.setCookieName(cookieSettings.sessionCookieName());
         serializer.setCookiePath("/");
         serializer.setUseHttpOnlyCookie(true);
-        serializer.setUseSecureCookie(secure);
+        serializer.setUseSecureCookie(cookieSettings.secure());
         serializer.setSameSite("Lax");
         return serializer;
     }

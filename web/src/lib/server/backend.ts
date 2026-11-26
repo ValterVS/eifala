@@ -1,4 +1,5 @@
 import "server-only";
+import { sessionCookieName } from "../session-cookie";
 
 /**
  * Server-side access to the Ei, fala! backend. The backend address comes from EIFALA_API_URL (never
@@ -8,14 +9,13 @@ import "server-only";
 const DEFAULT_API_URL = "http://localhost:8080";
 export const BACKEND_TIMEOUT_MS = 5000;
 
-/**
- * Cookies the browser may hold for the backend session, and the only cookies ever forwarded to it.
- * Production uses the __Host- prefixed name; local HTTP development uses the plain one.
- */
-export const SESSION_COOKIE_NAMES = ["__Host-eifala_session", "eifala_session"] as const;
 export const CSRF_COOKIE_NAME = "XSRF-TOKEN";
 export const CSRF_HEADER_NAME = "X-XSRF-TOKEN";
-const FORWARDED_COOKIE_NAMES: readonly string[] = [...SESSION_COOKIE_NAMES, CSRF_COOKIE_NAME];
+
+/** The only cookies ever forwarded to the backend: this environment's session cookie and the CSRF cookie. */
+function forwardedCookieNames(): readonly string[] {
+  return [sessionCookieName(), CSRF_COOKIE_NAME];
+}
 
 export function backendUrl(path: string): string {
   const base = (process.env.EIFALA_API_URL ?? DEFAULT_API_URL).replace(/\/+$/, "");
@@ -27,15 +27,12 @@ type NamedCookie = { name: string; value: string };
 /** Builds a Cookie header with only the allow-listed cookies. */
 export function forwardedCookieHeader(cookies: readonly NamedCookie[]): string | undefined {
   const header = cookies
-    .filter((cookie) => FORWARDED_COOKIE_NAMES.includes(cookie.name))
+    .filter((cookie) => forwardedCookieNames().includes(cookie.name))
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join("; ");
   return header.length > 0 ? header : undefined;
 }
 
-export function hasSessionCookie(cookies: readonly NamedCookie[]): boolean {
-  return cookies.some((cookie) => (SESSION_COOKIE_NAMES as readonly string[]).includes(cookie.name));
-}
 
 export type WorkspaceRole = "OWNER" | "ADMIN" | "AGENT";
 

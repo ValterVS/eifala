@@ -107,6 +107,8 @@ Os testes de expiração são determinísticos e não esperam o tempo passar:
 - O cookie é definido pelo `CookieSerializer` explícito na configuração de segurança, para que testes (sem servidor embutido) e produção usem exatamente as mesmas regras.
 - O identificador de sessão nunca aparece em URL (`tracking-modes: cookie`), corpo JSON, log, `localStorage` ou `sessionStorage` (verificado nos testes E2E).
 - Somente o perfil `local` desativa `Secure`, porque desenvolvimento roda em HTTP.
+- **Validação na inicialização** (`CookieSecuritySettings`): o backend não sobe se `eifala.security.cookies.secure=false` for usado fora do perfil `local`, se um nome com prefixo `__Host-` ou `__Secure-` vier sem `Secure` (o navegador recusaria o cookie e todo login falharia em silêncio) ou se o nome não for um token válido de cookie.
+- **Mesmo nome nas duas pontas:** o frontend usa um único nome de cookie de sessão por ambiente (`web/src/lib/session-cookie.ts`). É `__Host-eifala_session` no build de produção (`next start`, inclusive nos testes E2E) e `eifala_session` no `next dev`, e pode ser alterado por `EIFALA_SESSION_COOKIE_NAME`. O BFF encaminha só esse cookie e o `proxy.ts` só considera esse cookie, então um `eifala_session` plantado num ambiente de produção é ignorado.
 
 ## 7. CSRF
 
@@ -120,7 +122,7 @@ Os testes de expiração são determinísticos e não esperam o tempo passar:
 ## 8. BFF (Next.js)
 
 - Rotas: `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`, `PUT /api/auth/workspace`. Cada uma encaminha uma operação fixa (`web/src/lib/server/bff.ts`).
-- Encaminha apenas os cookies `__Host-eifala_session`, `eifala_session` e `XSRF-TOKEN`, e os cabeçalhos `Accept`, `Content-Type` e `X-XSRF-TOKEN`.
+- Encaminha apenas o cookie de sessão do ambiente (`__Host-eifala_session` em produção, `eifala_session` em desenvolvimento local) e o `XSRF-TOKEN`, e os cabeçalhos `Accept`, `Content-Type` e `X-XSRF-TOKEN`.
 - Para operações que alteram estado, exige:
   - `Origin` igual à origem da aplicação (`EIFALA_WEB_ORIGIN`, ou a própria origem se a variável não estiver definida);
   - `Host` correspondente;
@@ -222,6 +224,7 @@ Em ambientes não locais, troque `local` pelo perfil do ambiente e forneça as v
 | `eifala.security.audit.*` | retenção 180 dias; 120 falhas de login registradas por minuto | auditoria |
 | `EIFALA_API_URL` (web) | `http://localhost:8080` | endereço interno do backend (somente servidor) |
 | `EIFALA_WEB_ORIGIN` (web) | origem da própria requisição | origem pública esperada nas operações que alteram estado |
+| `EIFALA_SESSION_COOKIE_NAME` (web) | `__Host-eifala_session` no build de produção; `eifala_session` no `next dev` | nome do cookie de sessão que o BFF encaminha; deve coincidir com o do backend |
 
 ## 13. Fora do escopo desta etapa
 

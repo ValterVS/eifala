@@ -13,6 +13,7 @@ import java.util.UUID;
 public final class DomainChecks {
 
     private static final UUID NIL_UUID = new UUID(0L, 0L);
+    private static final char NUL = 0;
 
     private DomainChecks() {
     }
@@ -44,12 +45,24 @@ public final class DomainChecks {
         if (value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be blank");
         }
-        return value;
+        return requireStorableText(value, field);
     }
 
     /** Normalizes optional text: blank becomes {@code null}, anything else is stripped. */
-    public static String optionalText(String value) {
-        return value == null || value.isBlank() ? null : value.strip();
+    public static String optionalText(String value, String field) {
+        return value == null || value.isBlank() ? null : requireStorableText(value, field).strip();
+    }
+
+    /**
+     * Rejects the NUL character (U+0000). It is valid in a Java {@link String} but PostgreSQL text
+     * columns cannot store it, so accepting it here would let a valid domain object fail only when
+     * persisted.
+     */
+    private static String requireStorableText(String value, String field) {
+        if (value.indexOf(NUL) >= 0) {
+            throw new IllegalArgumentException(field + " must not contain the NUL character");
+        }
+        return value;
     }
 
     /** Requires {@code instant} to be present and not earlier than {@code reference}. */

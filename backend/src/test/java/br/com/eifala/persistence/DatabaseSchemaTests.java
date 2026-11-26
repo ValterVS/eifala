@@ -1,6 +1,7 @@
 package br.com.eifala.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import br.com.eifala.PersistenceIntegrationTest;
 import java.util.List;
@@ -8,6 +9,7 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Inspects the schema actually created by Flyway in PostgreSQL (catalog queries, not assumptions). */
@@ -91,5 +93,13 @@ class DatabaseSchemaTests {
 
         assertThat(triggers).contains("tr_contacts_workspace_immutable", "tr_channels_workspace_immutable",
                 "tr_conversations_workspace_immutable", "tr_messages_immutable");
+    }
+
+    /** Documents why the domain rejects U+0000: PostgreSQL text types cannot store it. */
+    @Test
+    void postgresqlTextCannotStoreTheNulCharacter() {
+        assertThatThrownBy(() -> jdbc.queryForObject("select ?::text", String.class, "a" + (char) 0 + "b"))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("0x00");
     }
 }

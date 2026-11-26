@@ -20,9 +20,9 @@ public record ContactDetails(String displayName, String phoneNumber, String emai
     private static final Pattern EMAIL_SHAPE = Pattern.compile("[^@\\s]+@[^@\\s]+");
 
     public ContactDetails {
-        displayName = optionalText(displayName);
-        phoneNumber = optionalText(phoneNumber);
-        email = optionalText(email);
+        displayName = optionalText(displayName, "displayName");
+        phoneNumber = optionalText(phoneNumber, "phoneNumber");
+        email = optionalText(email, "email");
         validatePhoneNumber(phoneNumber);
         validateEmail(email);
     }

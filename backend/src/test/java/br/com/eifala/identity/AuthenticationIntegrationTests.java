@@ -334,6 +334,36 @@ class AuthenticationIntegrationTests {
                 sessionId)).isZero();
     }
 
+    // --- rate limiting ---------------------------------------------------------------------------
+
+    @Test
+    void repeatedFailuresBlockTheAccountTemporarilyEvenWithTheRightPassword() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            assertThat(new BrowserClient(mvc).login(account.email(), "senha-errada-" + i).getStatus()).isEqualTo(401);
+        }
+
+        MockHttpServletResponse limited = new BrowserClient(mvc).login(account.email(), account.password());
+
+        assertThat(limited.getStatus()).isEqualTo(429);
+        assertThat(limited.getHeader("Retry-After")).isEqualTo("900");
+        assertThat(limited.getContentAsString()).contains("too-many-login-attempts");
+        assertThat(limited.getHeaders("Set-Cookie")).noneMatch(header -> header.startsWith(SESSION_COOKIE));
+        assertThat(auditReasons(account.id(), "LOGIN_FAILED")).contains("RATE_LIMITED");
+
+        clock.advance(Duration.ofMinutes(15));
+        assertThat(new BrowserClient(mvc).login(account.email(), account.password()).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void unknownAccountsAreLimitedExactlyLikeExistingOnes() throws Exception {
+        String unknown = "inexistente-" + UUID.randomUUID() + "@x.com";
+        for (int i = 0; i < 5; i++) {
+            new BrowserClient(mvc).login(unknown, "senha-errada-" + i);
+        }
+
+        assertThat(new BrowserClient(mvc).login(unknown, "outra-senha-123").getStatus()).isEqualTo(429);
+    }
+
     // --- audit -------------------------------------------------------------------------------------
 
     @Test

@@ -1,5 +1,6 @@
 package br.com.eifala.identity.infrastructure.security;
 
+import br.com.eifala.identity.application.LoginAttemptLimiter;
 import br.com.eifala.identity.application.SecurityAudit;
 import br.com.eifala.identity.application.port.UserRepository;
 import br.com.eifala.identity.domain.EmailAddress;
@@ -8,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,18 +42,20 @@ public class SessionLoginService {
     private final CsrfAuthenticationStrategy csrfAuthenticationStrategy;
     private final UserRepository users;
     private final SecurityAudit audit;
+    private final LoginAttemptLimiter limiter;
     private final Clock clock;
     private final SecurityContextHolderStrategy contextHolder = SecurityContextHolder.getContextHolderStrategy();
 
     SessionLoginService(AuthenticationManager authenticationManager,
             SecurityContextRepository securityContextRepository,
             CsrfAuthenticationStrategy csrfAuthenticationStrategy, UserRepository users, SecurityAudit audit,
-            Clock clock) {
+            LoginAttemptLimiter limiter, Clock clock) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.csrfAuthenticationStrategy = csrfAuthenticationStrategy;
         this.users = users;
         this.audit = audit;
+        this.limiter = limiter;
         this.clock = clock;
     }
 
@@ -60,16 +64,25 @@ public class SessionLoginService {
      *
      * @return the authenticated user's id
      * @throws InvalidCredentialsException for every kind of failure, without distinction
+     * @throws LoginRateLimitedException when the identifier has too many recent failures; the password
+     *         is then not checked at all
      */
     public UUID login(String email, String password, HttpServletRequest request, HttpServletResponse response) {
+        Optional<Duration> retryAfter = limiter.retryAfter(email);
+        if (retryAfter.isPresent()) {
+            audit.loginFailed(findUserId(email).orElse(null), SecurityEventReason.RATE_LIMITED);
+            throw new LoginRateLimitedException(retryAfter.get());
+        }
         Authentication result;
         try {
             result = authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(email,
                     password));
         } catch (AuthenticationException failure) {
+            limiter.recordFailure(email);
             recordFailure(email, failure);
             throw new InvalidCredentialsException();
         }
+        limiter.reset(email);
         UUID userId = ((AccountUserDetails) result.getPrincipal()).userId();
         startSession(userId, request, response);
         audit.loginSucceeded(userId);
@@ -117,6 +130,21 @@ public class SessionLoginService {
             return users.findByEmail(EmailAddress.of(email)).map(user -> user.id());
         } catch (IllegalArgumentException invalidEmail) {
             return Optional.empty();
+        }
+    }
+
+    /** Too many recent failures for the submitted identifier. */
+    public static final class LoginRateLimitedException extends RuntimeException {
+
+        private final Duration retryAfter;
+
+        LoginRateLimitedException(Duration retryAfter) {
+            super("Too many login attempts");
+            this.retryAfter = retryAfter;
+        }
+
+        public Duration retryAfter() {
+            return retryAfter;
         }
     }
 

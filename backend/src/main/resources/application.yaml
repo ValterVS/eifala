@@ -72,6 +72,11 @@ eifala:
     cookies:
       # Secure flag of the session and CSRF cookies. Only the local profile disables it.
       secure: true
+    login-rate-limit:
+      # Failed logins allowed per account identifier inside the sliding window (in memory, per instance).
+      max-failures: 5
+      window: 15m
+      max-tracked-accounts: 10000
     audit:
       retention: 180d
       failed-login-events-per-minute: 120

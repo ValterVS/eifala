@@ -1,0 +1,12 @@
+# End-to-end test profile: used only with `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=e2e`,
+# which starts TestEifalaBackendApplication against a throwaway Testcontainers PostgreSQL.
+# Keeps the production security defaults (Secure, __Host- session cookie); browsers accept Secure cookies
+# from http://localhost. Never point this profile at a real database.
+
+server:
+  port: ${EIFALA_E2E_BACKEND_PORT:18080}
+
+logging:
+  level:
+    root: warn
+    org.springframework.boot.web: info

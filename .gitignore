@@ -23,6 +23,7 @@ web/*.tsbuildinfo
 web/.vercel/
 web/playwright-report/
 web/test-results/
+web/e2e-screenshots/
 npm-debug.log*
 
 # --- IDEs ---

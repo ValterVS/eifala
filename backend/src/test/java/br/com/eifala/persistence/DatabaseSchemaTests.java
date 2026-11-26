@@ -26,7 +26,7 @@ class DatabaseSchemaTests {
     void appliesEveryMigrationInOrder() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2", "3");
+        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2", "3", "4");
         assertThat(applied).allSatisfy(info -> assertThat(info.getState().isApplied()).isTrue());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -37,7 +37,7 @@ class DatabaseSchemaTests {
                 + " where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name", String.class);
 
         assertThat(tables).containsExactly("channels", "contacts", "conversations", "flyway_schema_history",
-                "messages", "user_credentials", "users", "workspace_memberships", "workspaces");
+                "messages", "security_audit_events", "user_credentials", "users", "workspace_memberships", "workspaces");
     }
 
     @Test
@@ -92,7 +92,8 @@ class DatabaseSchemaTests {
         assertThat(indexes).contains("ix_contacts_workspace_created", "ix_channels_workspace_created",
                 "ix_conversations_workspace_created", "ix_conversations_workspace_status_created",
                 "ix_conversations_workspace_contact", "ix_conversations_workspace_channel",
-                "ix_messages_workspace_conversation_occurred", "ix_workspace_memberships_user");
+                "ix_messages_workspace_conversation_occurred", "ix_workspace_memberships_user",
+                "ix_security_audit_events_occurred", "ix_security_audit_events_user_occurred");
     }
 
     @Test
@@ -101,7 +102,7 @@ class DatabaseSchemaTests {
 
         assertThat(triggers).contains("tr_contacts_workspace_immutable", "tr_channels_workspace_immutable",
                 "tr_conversations_workspace_immutable", "tr_messages_immutable",
-                "tr_workspace_memberships_identity_immutable");
+                "tr_workspace_memberships_identity_immutable", "tr_security_audit_events_immutable");
     }
 
     /** Documents why the domain rejects U+0000: PostgreSQL text types cannot store it. */

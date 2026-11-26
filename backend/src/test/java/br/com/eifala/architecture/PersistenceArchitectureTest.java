@@ -67,7 +67,7 @@ class PersistenceArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "workspace", "contact", "integration", "conversation", "messaging" })
+    @ValueSource(strings = { "identity", "workspace", "contact", "integration", "conversation", "messaging" })
     void moduleInfrastructureIsOnlyUsedInsideItsModule(String module) {
         noClasses().that().resideOutsideOfPackage(ROOT + "." + module + "..")
                 .should().dependOnClassesThat().resideInAPackage(ROOT + "." + module + ".infrastructure..")
@@ -75,7 +75,7 @@ class PersistenceArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "workspace", "contact", "integration", "conversation", "messaging" })
+    @ValueSource(strings = { "identity", "workspace", "contact", "integration", "conversation", "messaging" })
     void moduleInfrastructureDoesNotUseOtherModulesInfrastructure(String module) {
         noClasses().that().resideInAPackage(ROOT + "." + module + ".infrastructure..")
                 .should().dependOnClassesThat().resideInAnyPackage(otherModulesInfrastructure(module))
@@ -101,7 +101,7 @@ class PersistenceArchitectureTest {
     }
 
     private static String[] otherModulesInfrastructure(String module) {
-        return Stream.of("workspace", "contact", "integration", "conversation", "messaging")
+        return Stream.of("identity", "workspace", "contact", "integration", "conversation", "messaging")
                 .filter(other -> !other.equals(module))
                 .map(other -> ROOT + "." + other + ".infrastructure..")
                 .toArray(String[]::new);

@@ -23,21 +23,21 @@ class DatabaseSchemaTests {
     private Flyway flyway;
 
     @Test
-    void appliesExactlyTheCoreMigration() {
+    void appliesEveryMigrationInOrder() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1");
-        assertThat(applied[0].getState().isApplied()).isTrue();
+        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2");
+        assertThat(applied).allSatisfy(info -> assertThat(info.getState().isApplied()).isTrue());
         assertThat(flyway.info().pending()).isEmpty();
     }
 
     @Test
-    void createsOnlyTheCoreTables() {
+    void createsOnlyTheExpectedTables() {
         List<String> tables = jdbc.queryForList("select table_name from information_schema.tables"
                 + " where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name", String.class);
 
         assertThat(tables).containsExactly("channels", "contacts", "conversations", "flyway_schema_history",
-                "messages", "workspaces");
+                "messages", "user_credentials", "users", "workspace_memberships", "workspaces");
     }
 
     @Test
@@ -53,7 +53,11 @@ class DatabaseSchemaTests {
                 "fk_conversations_contact", "fk_conversations_channel", "ck_conversations_agent_matches_status",
                 "ck_conversations_closed_at_matches_status", "ck_conversations_closed_at_bounds",
                 "pk_messages", "fk_messages_conversation", "fk_messages_contact_author",
-                "ck_messages_direction_matches_author", "ck_messages_author_id_presence", "ck_messages_clock_skew");
+                "ck_messages_direction_matches_author", "ck_messages_author_id_presence", "ck_messages_clock_skew",
+                "pk_users", "uq_users_email", "ck_users_email_format", "ck_users_display_name_length",
+                "pk_user_credentials", "fk_user_credentials_user", "ck_user_credentials_hash_format",
+                "pk_workspace_memberships", "fk_workspace_memberships_workspace", "fk_workspace_memberships_user",
+                "ck_workspace_memberships_role", "ck_workspace_memberships_status");
     }
 
     @Test
@@ -84,7 +88,7 @@ class DatabaseSchemaTests {
         assertThat(indexes).contains("ix_contacts_workspace_created", "ix_channels_workspace_created",
                 "ix_conversations_workspace_created", "ix_conversations_workspace_status_created",
                 "ix_conversations_workspace_contact", "ix_conversations_workspace_channel",
-                "ix_messages_workspace_conversation_occurred");
+                "ix_messages_workspace_conversation_occurred", "ix_workspace_memberships_user");
     }
 
     @Test
@@ -92,7 +96,8 @@ class DatabaseSchemaTests {
         List<String> triggers = jdbc.queryForList("select tgname from pg_trigger where not tgisinternal", String.class);
 
         assertThat(triggers).contains("tr_contacts_workspace_immutable", "tr_channels_workspace_immutable",
-                "tr_conversations_workspace_immutable", "tr_messages_immutable");
+                "tr_conversations_workspace_immutable", "tr_messages_immutable",
+                "tr_workspace_memberships_identity_immutable");
     }
 
     /** Documents why the domain rejects U+0000: PostgreSQL text types cannot store it. */

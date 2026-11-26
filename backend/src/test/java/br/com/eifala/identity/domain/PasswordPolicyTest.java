@@ -54,10 +54,4 @@ class PasswordPolicyTest {
         assertThatThrownBy(() -> PasswordPolicy.requireAcceptable("segredo"))
                 .message().doesNotContain("segredo");
     }
-
-    @Test
-    void identifiesSubmittedPasswordsAboveTheMaximum() {
-        assertThat(PasswordPolicy.withinMaximumLength("a".repeat(128))).isTrue();
-        assertThat(PasswordPolicy.withinMaximumLength("a".repeat(129))).isFalse();
-    }
 }

@@ -26,7 +26,7 @@ class DatabaseSchemaTests {
     void appliesEveryMigrationInOrder() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2", "3", "4");
+        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2", "3", "4", "5");
         assertThat(applied).allSatisfy(info -> assertThat(info.getState().isApplied()).isTrue());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -37,7 +37,7 @@ class DatabaseSchemaTests {
                 + " where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name", String.class);
 
         assertThat(tables).containsExactly("channels", "contacts", "conversations", "flyway_schema_history",
-                "messages", "security_audit_events", "user_credentials", "users", "workspace_memberships", "workspaces");
+                "messages", "security_audit_events", "spring_session", "spring_session_attributes", "user_credentials", "users", "workspace_memberships", "workspaces");
     }
 
     @Test
@@ -76,12 +76,13 @@ class DatabaseSchemaTests {
                 "FOREIGN KEY (workspace_id, human_agent_author_id) REFERENCES workspace_memberships(workspace_id, user_id)");
     }
 
+    /** The only cascade is Spring Session's own: deleting a session removes its attributes. */
     @Test
-    void noForeignKeyCascadesDeletes() {
-        Integer cascading = jdbc.queryForObject(
-                "select count(*) from pg_constraint where contype = 'f' and confdeltype = 'c'", Integer.class);
+    void noForeignKeyCascadesDeletesOfBusinessData() {
+        List<String> cascading = jdbc.queryForList(
+                "select conname from pg_constraint where contype = 'f' and confdeltype = 'c'", String.class);
 
-        assertThat(cascading).isZero();
+        assertThat(cascading).containsExactly("spring_session_attributes_fk");
     }
 
     @Test

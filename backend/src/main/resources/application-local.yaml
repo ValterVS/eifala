@@ -8,6 +8,15 @@ spring:
       # Real environment variables still take precedence.
       - optional:file:../.env[.properties]
 
+# Local HTTP development only: browsers reject Secure cookies (and the __Host- prefix) over plain HTTP
+# on some setups. Every other environment keeps the secure defaults from application.yaml.
+eifala:
+  security:
+    session:
+      cookie-name: eifala_session
+    cookies:
+      secure: false
+
 management:
   endpoint:
     health:

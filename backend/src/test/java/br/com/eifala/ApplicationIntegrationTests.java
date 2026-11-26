@@ -1,6 +1,7 @@
 package br.com.eifala;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -75,14 +76,24 @@ class ApplicationIntegrationTests {
 	@Test
 	void doesNotExposeSensitiveManagementEndpoints() {
 		for (String endpoint : new String[] { "env", "configprops", "beans", "heapdump", "loggers", "mappings" }) {
-			assertThat(mvc.get().uri("/actuator/" + endpoint)).hasStatus(HttpStatus.NOT_FOUND);
+			// Anonymous callers are stopped by Spring Security before routing; authenticated ones find nothing.
+			assertThat(mvc.get().uri("/actuator/" + endpoint)).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(mvc.get().uri("/actuator/" + endpoint).with(user("qualquer"))).hasStatus(HttpStatus.NOT_FOUND);
 		}
 	}
 
 	@Test
 	void apiDocumentationIsDisabledByDefault() {
-		assertThat(mvc.get().uri("/v3/api-docs")).hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(mvc.get().uri("/swagger-ui/index.html")).hasStatus(HttpStatus.NOT_FOUND);
+		for (String path : new String[] { "/v3/api-docs", "/swagger-ui/index.html" }) {
+			assertThat(mvc.get().uri(path)).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(mvc.get().uri(path).with(user("qualquer"))).hasStatus(HttpStatus.NOT_FOUND);
+		}
+	}
+
+	@Test
+	void unknownApiRoutesAreNotPublicByOmission() {
+		assertThat(mvc.get().uri("/api/v1/qualquer-coisa")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(mvc.post().uri("/api/v1/qualquer-coisa")).hasStatus(HttpStatus.FORBIDDEN);
 	}
 
 }

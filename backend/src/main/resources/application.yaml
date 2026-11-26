@@ -18,9 +18,31 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+  session:
+    # Inactivity expiry, enforced by Spring Session. The absolute limit is eifala.security.session.absolute-timeout.
+    timeout: ${EIFALA_SESSION_IDLE_TIMEOUT:30m}
+    jdbc:
+      # Tables are created by Flyway (V5); never generated at runtime.
+      initialize-schema: never
+      # Deletes expired sessions (and their attributes) every 5 minutes.
+      cleanup-cron: "0 */5 * * * *"
+  mvc:
+    # Errors are rendered by br.com.eifala.platform.web.ApiExceptionHandler.
+    problemdetails:
+      enabled: false
 
 server:
   port: ${EIFALA_BACKEND_PORT:8080}
+  # X-Forwarded-* headers are not trusted: the backend must only be reachable from the BFF.
+  forward-headers-strategy: none
+  error:
+    include-stacktrace: never
+    include-message: never
+  servlet:
+    session:
+      timeout: ${EIFALA_SESSION_IDLE_TIMEOUT:30m}
+      # Never put the session id in URLs.
+      tracking-modes: cookie
 
 management:
   endpoints:
@@ -39,3 +61,17 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+eifala:
+  security:
+    session:
+      # Maximum session duration since login, however active the session is.
+      absolute-timeout: ${EIFALA_SESSION_ABSOLUTE_TIMEOUT:12h}
+      # __Host- prefix: browsers only accept it with Secure, Path=/ and no Domain (host-only cookie).
+      cookie-name: ${EIFALA_SESSION_COOKIE_NAME:__Host-eifala_session}
+    cookies:
+      # Secure flag of the session and CSRF cookies. Only the local profile disables it.
+      secure: true
+    audit:
+      retention: 180d
+      failed-login-events-per-minute: 120

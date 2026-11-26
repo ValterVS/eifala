@@ -49,9 +49,4 @@ public final class PasswordPolicy {
         }
         return normalized;
     }
-
-    /** Whether a submitted password could possibly be valid; longer input is never hashed. */
-    public static boolean withinMaximumLength(String normalizedPassword) {
-        return normalizedPassword.codePointCount(0, normalizedPassword.length()) <= MAX_LENGTH;
-    }
 }

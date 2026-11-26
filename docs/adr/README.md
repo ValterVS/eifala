@@ -13,5 +13,8 @@ Cada ADR descreve contexto, decisão e consequências. ADRs aceitos não são ed
 | [0005](0005-core-domain-model.md) | Modelo de domínio central em Java puro | Aceito |
 | [0006](0006-persistence-model-separation.md) | Persistência com modelos separados, portas e adaptadores | Aceito |
 | [0007](0007-relational-tenant-isolation-and-optimistic-locking.md) | Isolamento relacional entre workspaces e concorrência otimista da conversa | Aceito |
+| [0008](0008-server-side-session-authentication.md) | Autenticação por sessões no servidor (Spring Security + Spring Session JDBC) | Aceito |
+| [0009](0009-multitenant-authorization.md) | Autorização multi-tenant por vínculo atual com o workspace | Aceito |
+| [0010](0010-bff-and-cookie-security.md) | BFF no Next.js, cookies e proteção CSRF | Aceito |
 
 Modelo para novos ADRs: copie a estrutura de um existente (Status, Data, Contexto, Decisão, Consequências) e numere sequencialmente.

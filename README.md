@@ -4,7 +4,7 @@
 
 O Ei, fala! é uma plataforma de atendimento inteligente com inteligência artificial, voltada inicialmente para pequenas e médias empresas brasileiras. O objetivo é centralizar, automatizar e melhorar a comunicação entre empresas e seus clientes — com respostas fundamentadas nas informações de cada empresa e transferência para atendimento humano quando necessário.
 
-> **Estado atual:** Etapa 2 (persistência e migrations), em revisão. O domínio de atendimento existe em Java puro e é persistido no PostgreSQL com isolamento relacional entre workspaces, mas ainda não há API de negócio, autenticação ou autorização. Veja o [roadmap](docs/roadmap.md).
+> **Estado atual:** Etapa 3 (autenticação, autorização e isolamento entre empresas), em revisão. Há login por e-mail e senha com sessão no servidor, seleção de empresa, autorização por vínculo e telas mínimas de acesso; a central de atendimento ainda não existe. O sistema **não** está pronto para uso público. Veja o [roadmap](docs/roadmap.md).
 
 ## Objetivos do produto
 
@@ -20,10 +20,10 @@ O Ei, fala! é uma plataforma de atendimento inteligente com inteligência artif
 
 | Camada | Tecnologias |
 |--------|-------------|
-| Backend | Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Web MVC, Spring Data JPA, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1 |
+| Backend | Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Web MVC, Spring Data JPA, Spring Security 7.2, Spring Session JDBC 4.2, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1, Bouncy Castle 1.87 (Argon2id) |
 | Banco de dados | PostgreSQL 18.7 (Docker Compose) |
 | Frontend | Next.js 16.4.6 (App Router), React 19.3, TypeScript 5.9 (strict), Tailwind CSS 4.3, ESLint 9 |
-| Testes | JUnit 5, AssertJ, Spring Boot Test, Testcontainers 2.0.5, ArchUnit 1.5.1 |
+| Testes | JUnit 5, AssertJ, Spring Boot Test, Spring Security Test, Testcontainers 2.0.5, ArchUnit 1.5.1, Playwright 1.65.1 |
 | Infraestrutura local | Docker, Docker Compose |
 
 Detalhes e justificativas: [docs/adr/0003-technology-stack.md](docs/adr/0003-technology-stack.md).
@@ -34,22 +34,27 @@ Detalhes e justificativas: [docs/adr/0003-technology-stack.md](docs/adr/0003-tec
 eifala/
 ├── backend/            # API Spring Boot (eifala-backend)
 │   ├── src/main/java/br/com/eifala/
-│   │   ├── platform/            # identificação da API, OpenAPI
-│   │   └── <module>/            # workspace, contact, integration, conversation, messaging, shared
+│   │   ├── platform/            # identificação da API, OpenAPI, Problem Details, Clock
+│   │   └── <module>/            # identity, workspace, contact, integration, conversation, messaging, shared
 │   │       ├── domain/          # domínio em Java puro
-│   │       ├── application/port # contratos de repositório
-│   │       └── infrastructure/persistence  # JPA, mapeadores, adaptadores
+│   │       ├── application/     # serviços de aplicação e contratos (port/)
+│   │       ├── infrastructure/  # persistence (JPA), security (identity), provisioning (identity)
+│   │       └── presentation/    # controllers REST
 │   ├── src/main/resources/      # application.yaml, application-local.yaml, db/migration/
 │   └── src/test/java/br/com/eifala/
 ├── web/                # Aplicação Next.js (eifala-web)
 │   └── src/
-│       ├── app/                 # rotas (App Router)
-│       └── lib/                 # acesso ao backend
+│       ├── app/                 # rotas (App Router): /, /login, /select-workspace, /app; BFF em app/api/auth
+│       ├── lib/server/          # acesso ao backend (somente servidor)
+│       └── lib/client/          # chamadas do navegador ao BFF (CSRF)
+│   └── e2e/                     # testes Playwright
 ├── docs/
 │   ├── adr/            # decisões arquiteturais
 │   ├── architecture.md
+│   ├── authentication.md
 │   ├── domain.md
 │   ├── persistence.md
+│   ├── security.md
 │   └── roadmap.md
 ├── compose.yaml        # PostgreSQL local
 ├── .env.example        # modelo de variáveis de ambiente
@@ -63,7 +68,8 @@ eifala/
 |------------|--------|------------|
 | JDK | 21 | Maven não precisa ser instalado: use o Maven Wrapper (`mvnw`). O build falha com mensagem explícita (Maven Enforcer) se executado com outro JDK. |
 | Node.js | 20.9 ou superior (validado com 24.19) | Inclui o npm. |
-| Docker + Docker Compose | Docker Desktop recente (validado com Docker 29.8 / Compose 5.5) | Necessário para o banco local e para os testes do backend. |
+| Docker + Docker Compose | Docker Desktop recente (validado com Docker 29.8 / Compose 5.5) | Necessário para o banco local e para os testes do backend e E2E. |
+| Google Chrome | recente | Usado pelos testes Playwright (`EIFALA_E2E_BROWSER_CHANNEL` permite outro, ex.: `msedge`). |
 | Git | qualquer versão recente | |
 
 ## Configuração do ambiente
@@ -85,7 +91,10 @@ Edite o `.env` e defina uma senha local em `EIFALA_DB_PASSWORD`. O arquivo `.env
 | `EIFALA_DB_PORT` | `5434` | Porta do banco no host |
 | `EIFALA_DB_POOL_SIZE` | `10` | Tamanho máximo do pool de conexões |
 | `EIFALA_BACKEND_PORT` | `8080` | Porta HTTP do backend |
-| `EIFALA_API_URL` | `http://localhost:8080` | URL do backend usada pelo frontend (definir em `web/.env.local` ou no shell) |
+| `EIFALA_API_URL` | `http://localhost:8080` | URL interna do backend usada pelo servidor Next.js (definir em `web/.env.local` ou no shell; nunca `NEXT_PUBLIC_`) |
+| `EIFALA_WEB_ORIGIN` | origem da própria requisição | Origem pública esperada pelo BFF nas operações que alteram estado (obrigatória em produção) |
+| `EIFALA_SESSION_IDLE_TIMEOUT` | `30m` | Expiração da sessão por inatividade |
+| `EIFALA_SESSION_ABSOLUTE_TIMEOUT` | `12h` | Duração máxima da sessão desde o login |
 
 A porta padrão do banco é **5434** para não conflitar com um PostgreSQL instalado nativamente (5432) ou com outros projetos locais.
 
@@ -108,7 +117,22 @@ cd backend
 ./mvnw spring-boot:run          # Windows: .\mvnw.cmd spring-boot:run
 ```
 
-`spring-boot:run` ativa o perfil `local`, que lê o `.env` da raiz e habilita o Swagger. Se o JDK padrão do sistema não for o 21, defina `JAVA_HOME` apontando para o JDK 21 antes de executar.
+`spring-boot:run` ativa o perfil `local`, que lê o `.env` da raiz, habilita o Swagger e usa cookies sem `Secure` (somente HTTP local). Se o JDK padrão do sistema não for o 21, defina `JAVA_HOME` apontando para o JDK 21 antes de executar.
+
+### Primeira conta de acesso
+
+Não há cadastro público nem credenciais padrão. Crie o primeiro usuário, a empresa e o vínculo `OWNER` com o comando administrativo local. A senha é digitada sem eco e nunca vai na linha de comando:
+
+```bash
+cd backend
+./mvnw -q package -DskipTests
+java -jar target/eifala-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local,provision \
+  --eifala.provision.email=voce@empresa.com.br \
+  --eifala.provision.display-name="Seu Nome" \
+  --eifala.provision.workspace-name="Sua Empresa"
+```
+
+No Windows (PowerShell), use `.\mvnw.cmd` e `target\eifala-backend-0.0.1-SNAPSHOT.jar`. No Git Bash, prefixe com `winpty` ou use `--eifala.provision.password-file`. Detalhes: [docs/authentication.md](docs/authentication.md#11-provisionamento-inicial).
 
 Para gerar e executar o artefato empacotado:
 
@@ -124,7 +148,7 @@ Sem o perfil `local`, o backend usa somente variáveis de ambiente e mantém o S
 ```bash
 cd web
 npm ci
-npm run dev                     # http://localhost:3000
+npm run dev                     # http://localhost:3000 (login em /login)
 ```
 
 Build de produção:
@@ -143,13 +167,18 @@ cd backend
 ./mvnw verify
 
 # Apenas domínio e arquitetura (sem Docker)
-./mvnw test -Dtest='*.domain.*Test,DomainArchitectureTest'
+./mvnw test -Dtest='*.domain.*Test,*ArchitectureTest'
 
 # Frontend
 cd web
 npm run lint
 npm run typecheck
 npm run build
+
+# Ponta a ponta (Playwright): sobe o backend com um PostgreSQL descartável (Testcontainers),
+# contas de teste com senha aleatória e dois servidores Next.js; nunca usa o banco local.
+# Requer JAVA_HOME (JDK 21), Docker e Google Chrome.
+npm run test:e2e                # screenshots em web/e2e-screenshots/ (ignorado pelo Git)
 ```
 
 ## URLs locais
@@ -157,6 +186,7 @@ npm run build
 | Serviço | URL |
 |---------|-----|
 | Frontend | http://localhost:3000 |
+| Login / seleção de empresa / área autenticada | http://localhost:3000/login · /select-workspace · /app |
 | Identificação da API | http://localhost:8080/api/v1/info |
 | Health check | http://localhost:8080/actuator/health |
 | Liveness / Readiness | http://localhost:8080/actuator/health/liveness · http://localhost:8080/actuator/health/readiness |
@@ -166,10 +196,11 @@ npm run build
 
 ## Limitações atuais
 
-- O domínio é persistido (migration V1), mas não há API de negócio, autenticação, autorização, IA, integrações ou interface de atendimento.
-- Integridade relacional entre workspaces não substitui autorização: o isolamento multi-tenant completo depende da Etapa 3.
-- Não há testes automatizados de frontend nem pipeline de CI.
-- O backend não deve ser exposto publicamente até a etapa de autenticação.
+- Não há central de atendimento, APIs de contatos/canais/conversas, IA ou integrações.
+- Não há cadastro público, recuperação de senha, convites, confirmação de e-mail, MFA nem login social.
+- A limitação de tentativas de login é local a cada instância; produção exige proteção distribuída e na borda.
+- Não há pipeline de CI.
+- O backend não deve ser exposto publicamente: apenas o BFF (Next.js) deve acessá-lo, via HTTPS de ponta a ponta. Ver [docs/security.md](docs/security.md#11-antes-do-lançamento-público).
 - A identidade visual é preliminar.
 
 ## Documentação
@@ -177,6 +208,8 @@ npm run build
 - [Arquitetura](docs/architecture.md)
 - [Domínio](docs/domain.md)
 - [Persistência](docs/persistence.md)
+- [Autenticação e sessões](docs/authentication.md)
+- [Segurança, autorização e isolamento](docs/security.md)
 - [Decisões arquiteturais (ADRs)](docs/adr/README.md)
 - [Roadmap](docs/roadmap.md)
 - [Regras de desenvolvimento (CLAUDE.md)](CLAUDE.md)

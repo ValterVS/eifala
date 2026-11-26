@@ -8,8 +8,8 @@ Legenda: ✅ concluída · 🔄 em revisão · ⏳ planejada
 |-------|------|--------|
 | 0 | Fundação do projeto | ✅ Concluída (aprovada com ressalvas menores, tratadas na Etapa 1) |
 | 1 | Modelagem do domínio | ✅ Concluída |
-| 2 | Persistência e migrations | 🔄 Em revisão |
-| 3 | Autenticação, autorização e isolamento entre empresas | ⏳ Planejada |
+| 2 | Persistência e migrations | ✅ Concluída |
+| 3 | Autenticação, autorização e isolamento entre empresas | 🔄 Em revisão |
 | 4 | Interface principal e design system | ⏳ Planejada |
 | 5 | Central de atendimento | ⏳ Planejada |
 | 6 | Motor de inteligência artificial | ⏳ Planejada |
@@ -52,6 +52,20 @@ Entregue para revisão em 2026-11-25:
 - Testes: mapeadores, repositórios com PostgreSQL real (Testcontainers), isolamento entre workspaces via SQL direto, schema real, regras arquiteturais de persistência.
 - Documentação: [`docs/persistence.md`](persistence.md), ADRs [0006](adr/0006-persistence-model-separation.md) e [0007](adr/0007-relational-tenant-isolation-and-optimistic-locking.md).
 - Sem API de negócio, autenticação ou autorização.
+
+## Etapa 3 — Autenticação, autorização e isolamento entre empresas
+
+Entregue para revisão em 2026-11-26:
+
+- Correção prévia: o domínio passou a rejeitar o caractere NUL (U+0000), que o PostgreSQL não armazena em `TEXT`.
+- Identidade global (`User`, credencial separada com Argon2id), vínculos `WorkspaceMembership` com papéis por empresa (`OWNER`, `ADMIN`, `AGENT`) e permissões explícitas.
+- Migrations V2 (usuários, credenciais, vínculos), V3 (FKs compostas de agentes em conversas e mensagens), V4 (auditoria de segurança) e V5 (Spring Session JDBC).
+- Autenticação por sessão no servidor (Spring Security + Spring Session JDBC): cookies `HttpOnly`, CSRF, expiração por inatividade (30 min) e absoluta (12 h), logout efetivo, revalidação do usuário a cada requisição, limitação de tentativas de login e auditoria.
+- Seleção e reautorização de workspace a cada requisição; `GET /api/v1/workspaces/current`.
+- Provisionamento inicial por comando administrativo local.
+- BFF no Next.js e telas mínimas de login, seleção de empresa e área autenticada; testes Playwright (desktop e mobile).
+- Documentação: [`docs/authentication.md`](authentication.md), [`docs/security.md`](security.md), ADRs [0008](adr/0008-server-side-session-authentication.md), [0009](adr/0009-multitenant-authorization.md) e [0010](adr/0010-bff-and-cookie-security.md).
+- Sem cadastro público, recuperação de senha, convites, MFA, login social, JWT ou APIs de atendimento.
 
 ## Próximas etapas
 

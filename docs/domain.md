@@ -1,6 +1,6 @@
 # Domínio do Ei, fala!
 
-Este documento descreve o núcleo do domínio de atendimento **implementado na Etapa 1**: classes Java puras em `backend/src/main/java/br/com/eifala/*/domain`, sem Spring, JPA, Jackson ou SDKs externos. A persistência foi implementada na Etapa 2 **sem alterar o domínio** ([`docs/persistence.md`](persistence.md)); ainda **não há API HTTP nem autorização** para esses conceitos. Decisões formais: [ADR 0005](adr/0005-core-domain-model.md).
+Este documento descreve o núcleo do domínio de atendimento **implementado na Etapa 1**: classes Java puras em `backend/src/main/java/br/com/eifala/*/domain`, sem Spring, JPA, Jackson ou SDKs externos. A persistência foi implementada na Etapa 2 **sem alterar o domínio** ([`docs/persistence.md`](persistence.md)). A Etapa 3 acrescentou identidade (`User`), vínculos com empresas (`WorkspaceMembership`) e papéis, e passou a rejeitar o caractere NUL em textos; ainda **não há API HTTP** para contatos, canais, conversas e mensagens. Autenticação e autorização: [`docs/authentication.md`](authentication.md), [`docs/security.md`](security.md). Decisões formais: [ADR 0005](adr/0005-core-domain-model.md).
 
 ## 1. Glossário
 
@@ -11,7 +11,9 @@ Este documento descreve o núcleo do domínio de atendimento **implementado na E
 | **Canal (Channel)** | Instância de canal de comunicação de um workspace (ex.: "WhatsApp Comercial"). |
 | **Conversa (Conversation)** | Sessão de atendimento entre um contato e um workspace por meio de um canal. |
 | **Mensagem (Message)** | Texto trocado dentro de uma conversa. |
-| **Agente / atendente** | Pessoa da empresa que atende conversas. Nesta etapa existe apenas como identificador (`UUID`); a entidade de usuário virá na Etapa 3. |
+| **Usuário (User)** | Identidade global de uma pessoa com acesso ao Ei, fala!. Não pertence a uma empresa; o acesso vem dos vínculos. |
+| **Vínculo (WorkspaceMembership)** | Ligação entre um usuário e uma empresa, com o papel do usuário nela (`OWNER`, `ADMIN`, `AGENT`) e um status. |
+| **Agente / atendente** | Usuário com vínculo na empresa que atende conversas. Conversas e mensagens o referenciam pelo id do usuário; o banco exige que exista vínculo no mesmo workspace (Etapa 3). |
 | **Atendimento por IA** | Estado em que a conversa é elegível para respostas automáticas. |
 | **Fila humana** | Estado em que a conversa aguarda um atendente. |
 | **Mensagem produzida** | Mensagem `OUTBOUND` criada pelo sistema (IA ou atendente). **Não** significa enviada nem entregue. |
@@ -21,7 +23,8 @@ Este documento descreve o núcleo do domínio de atendimento **implementado na E
 | Módulo (pacote) | Conteúdo implementado | Responsabilidade |
 |-----------------|----------------------|------------------|
 | `shared.domain` | `DomainChecks` | Validações reutilizadas (identificadores, textos, instantes, consistência de workspace). Kernel compartilhado mínimo; não depende de nenhum outro módulo. |
-| `workspace.domain` | `Workspace`, `WorkspaceStatus` | Empresas clientes e seu estado administrativo. |
+| `identity.domain` | `User`, `UserStatus`, `EmailAddress`, `PasswordPolicy`, `PasswordCredential`, `SecurityEvent` (+ tipo e motivo) | Identidade global, normalização de e-mail, política de senha, credencial separada e eventos de auditoria de segurança. |
+| `workspace.domain` | `Workspace`, `WorkspaceStatus`, `WorkspaceMembership`, `WorkspaceRole`, `MembershipStatus`, `WorkspacePermission` | Empresas clientes, seu estado administrativo, vínculos com usuários e permissões por papel. |
 | `contact.domain` | `Contact`, `ContactDetails` | Contatos e seus dados pessoais opcionais. |
 | `integration.domain` | `Channel`, `ChannelType`, `ChannelStatus` | Apenas o conceito de canal. Nenhuma integração externa. |
 | `conversation.domain` | `Conversation`, `ConversationStatus` | Ciclo de vida do atendimento. |
@@ -35,6 +38,7 @@ flowchart LR
     messaging --> contact
     conversation --> contact
     conversation --> integration
+    identity --> shared
     workspace --> shared
     contact --> shared
     integration --> shared
@@ -42,7 +46,7 @@ flowchart LR
     messaging --> shared
 ```
 
-Não há ciclos. O domínio depende apenas de `java.*` e de outros pacotes `..domain..`.
+Não há ciclos. O domínio depende apenas de `java.*` e de outros pacotes `..domain..`. `WorkspaceMembership` referencia o usuário só por id, então `workspace.domain` não depende de `identity.domain`.
 
 ## 3. Relacionamentos e fronteiras de agregados
 
@@ -186,6 +190,23 @@ Mensagens são imutáveis: todos os campos são `final` e não há operações d
   - Mensagens **fora de ordem ou atrasadas são aceitas**: `occurredAt` pode ser arbitrariamente anterior a `recordedAt` e a outras mensagens. Ordenação para exibição é responsabilidade de quem consulta.
   - Tolerância a diferença de relógio: `occurredAt` pode ser posterior a `recordedAt` em no máximo **5 minutos** (`Message.MAX_CLOCK_SKEW`). Além disso, o valor é considerado inconsistente.
 
+## 6.1 Identidade e vínculos (Etapa 3)
+
+### User
+- `id` obrigatório e imutável; `email` (`EmailAddress`) imutável nesta etapa; `displayName` obrigatório, até 100 pontos de código; `status` `ACTIVE`/`INACTIVE`; `createdAt`/`updatedAt` coerentes.
+- `EmailAddress`: remove espaços das pontas e converte para minúsculas (`Locale.ROOT`); aceita só ASCII imprimível com um `@`; até 254 caracteres. Nunca aparece em mensagens de erro nem em `toString()`.
+- `deactivate` exige `ACTIVE` e `reactivate` exige `INACTIVE`. Usuário inativo não autentica e perde as sessões.
+- Credenciais não fazem parte de `User`: `PasswordCredential` guarda apenas o hash codificado, com algoritmo identificado, e nunca o imprime.
+- `PasswordPolicy`: normaliza com NFKC; aceita de 12 a 128 pontos de código; não impõe regras de composição; nunca trunca.
+
+### WorkspaceMembership
+- Identidade `(workspaceId, userId)`, imutável. É criado ativo por `grant(workspaceId, userId, role, at)`.
+- `changeRole` só vale para vínculos ativos e com papel diferente; o papel anterior deixa de valer.
+- `deactivate`/`reactivate` controlam o acesso. Vínculos não são excluídos, porque o histórico de conversas e mensagens os referencia.
+- `permissions()` devolve as permissões do papel quando ativo e nenhuma quando inativo. Quem chama também precisa verificar se o workspace está ativo, o que `WorkspaceAccessService` faz.
+- `WorkspaceRole.permissions()` lista as permissões explicitamente por papel, sem hierarquia implícita. Hoje existe apenas `WORKSPACE_VIEW`.
+- A política do "último proprietário" depende de outros vínculos; por isso fica nos futuros casos de uso de administração de membros ([`security.md`](security.md#política-do-último-proprietário)).
+
 ## 7. Isolamento entre empresas (estratégia inicial)
 
 - `Workspace` é a fronteira de isolamento. `Contact`, `Channel`, `Conversation` e `Message` têm `workspaceId` obrigatório e imutável.
@@ -200,7 +221,7 @@ Mensagens são imutáveis: todos os campos são `final` e não há operações d
 - `restore(...)` aceita identificadores crus; ele não consegue verificar se os objetos referenciados pertencem ao mesmo workspace.
 - Um `workspaceId` recebido de fora (por exemplo, numa requisição) **não é prova de autorização**.
 - **Etapa 2 (implementado):** chaves estrangeiras compostas impedem no PostgreSQL associações entre workspaces distintos, inclusive para objetos criados com `restore(...)`; repositórios sempre filtram por workspace. Ver [`docs/persistence.md`](persistence.md#10-isolamento-entre-workspaces).
-- **Etapa 3:** autorização baseada na identidade autenticada e no workspace ao qual o usuário pertence; testes de isolamento entre workspaces.
+- **Etapa 3 (implementado):** o workspace de uma requisição vem da sessão autenticada e é reautorizado contra o vínculo atual (`WorkspaceAccess`); agentes referenciados precisam ser membros do mesmo workspace (FKs compostas). Ver [`docs/security.md`](security.md).
 
 ## 8. Erros
 
@@ -208,17 +229,19 @@ Mensagens são imutáveis: todos os campos são `final` e não há operações d
 - `IllegalStateException`: operação incompatível com o estado atual (transição inválida, conversa encerrada, autoria incompatível com o estado da conversa).
 - Mensagens em inglês, nomeando o campo, **sem incluir valores** (conteúdo de mensagens, telefones, e-mails).
 - Toda operação valida argumentos e estado antes de alterar qualquer campo: uma operação rejeitada não produz alteração parcial.
-- Não há hierarquia de exceções personalizadas; o tratamento para respostas HTTP será definido quando houver API (Etapas 3/5).
+- Não há hierarquia de exceções personalizadas no domínio. Na API, as exceções de aplicação viram Problem Details sem expor mensagens internas (Etapa 3).
+- Textos (`requireText`, `requireNonBlank`, `optionalText`) rejeitam o caractere NUL (U+0000), que o PostgreSQL não armazena em `TEXT`. Correção da Etapa 3: antes, um objeto válido no domínio falhava só ao ser persistido.
 
 ## 9. Decisões adiadas
 
 | Tema | Etapa prevista |
 |------|----------------|
 | Mapeamento para tabelas, migrations, FKs compostas por workspace, concorrência otimista (versão) | Implementado na Etapa 2 |
-| Usuários/atendentes, papéis, autorização por workspace, efeito da desativação de workspace nas operações | 3 |
+| Usuários/atendentes, papéis, autorização por workspace, efeito da desativação de workspace nas operações | Implementado na Etapa 3 |
+| Administração de membros (convites, mudança de papel, desativação) e política do último proprietário | futura |
 | Indicador de última atividade da conversa, ordenação de mensagens para exibição | 5 |
 | Política de mensagem recebida após encerramento (nova conversa automática), reabertura | 5/8 |
 | Identidade de contato por canal, deduplicação, identificadores externos de mensagem, idempotência de webhooks, status de envio/entrega | 8 |
 | Mídia, anexos e templates | 8+ |
-| Trilha de auditoria de transições e atribuições | 3/12 |
+| Trilha de auditoria de transições e atribuições | 12 (a Etapa 3 cobre só eventos de segurança) |
 | Eventos de domínio | Quando houver consumidor real |

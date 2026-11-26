@@ -30,10 +30,10 @@ Plataforma comercial de atendimento inteligente com IA para pequenas e médias e
 
 ## 4. Stack adotada
 
-- **Backend:** Java 21, Spring Boot 4.2.0 (starters modulares, Jackson 3), Maven Wrapper, Spring Web MVC, Spring Data JPA, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1, PostgreSQL driver. Spring Security entra na Etapa 3.
-- **Testes backend:** JUnit 5, AssertJ, Mockito, Spring Boot Test (`MockMvcTester`), Testcontainers 2.x (`postgres:18.7`), ArchUnit 1.5.1 (somente teste). Testes de persistência usam `@PersistenceIntegrationTest` (contexto compartilhado, sem `@Transactional`, IDs aleatórios por teste — nunca H2 nem mocks para provar integridade).
+- **Backend:** Java 21, Spring Boot 4.2.0 (starters modulares, Jackson 3), Maven Wrapper, Spring Web MVC, Spring Data JPA, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1, PostgreSQL driver, Spring Security 7.2 + Spring Session JDBC 4.2 (sessões no servidor, sem JWT), Bouncy Castle 1.87 (Argon2id).
+- **Testes backend:** JUnit 5, AssertJ, Mockito, Spring Boot Test (`MockMvcTester`), Testcontainers 2.x (`postgres:18.7`), ArchUnit 1.5.1 (somente teste). Testes de persistência usam `@PersistenceIntegrationTest` (contexto compartilhado, sem `@Transactional`, IDs aleatórios por teste — nunca H2 nem mocks para provar integridade). Testes de segurança usam `@SecurityIntegrationTest` + `BrowserClient` (cookies e CSRF reais sobre MockMvc, `MutableClock` para tempo) — nunca apenas mocks de `SecurityContext` para provar isolamento.
 - **Build:** o Maven Enforcer exige JDK 21 — o build falha com outro JDK.
-- **Frontend:** Next.js 16.4.6 (App Router, Cache Components, Turbopack), React 19.3, TypeScript strict, Tailwind CSS 4, ESLint 9, npm. Playwright entra quando houver fluxos de interface relevantes.
+- **Frontend:** Next.js 16.4.6 (App Router, Cache Components, Turbopack), React 19.3, TypeScript strict, Tailwind CSS 4, ESLint 9, npm, Playwright 1.65 (E2E com Google Chrome do sistema; backend isolado via `spring-boot:test-run` + Testcontainers).
 - **Infra local:** Docker Compose com `postgres:18.7`.
 - **Futuro:** pgvector, provedores de LLM/embeddings (sem acoplamento a um único provedor), WhatsApp Cloud API, Gmail API (OAuth), GitHub Actions, Vercel (web), AWS (backend).
 
@@ -48,9 +48,11 @@ backend/   API Spring Boot — package br.com.eifala
            platform/ (Spring, transversal)
            <module>/domain/ (Java puro) · <module>/application/port/ (contratos)
            <module>/infrastructure/persistence/ (JPA, mapeadores, adaptadores — package-private)
-           resources/db/migration/ (Flyway)
-web/       Next.js — src/app (rotas), src/lib (acesso ao backend)
-docs/      architecture.md, domain.md, persistence.md, roadmap.md, adr/
+           <module>/application/ (serviços de aplicação) · <module>/presentation/ (controllers, DTOs)
+           identity/infrastructure/security/ (Spring Security — único lugar com Spring Security, junto de identity.presentation)
+           resources/db/migration/ (Flyway V1–V5)
+web/       Next.js — src/app (rotas e BFF em src/app/api/auth), src/lib/server (somente servidor), src/lib/client, e2e/ (Playwright)
+docs/      architecture.md, domain.md, persistence.md, authentication.md, security.md, roadmap.md, adr/
 compose.yaml, .env.example, CLAUDE.md, README.md
 ```
 
@@ -71,7 +73,7 @@ Não crie diretórios vazios nem módulos sem código real.
   - `Instant` (UTC) sempre recebido como parâmetro — nunca `Instant.now()` no domínio; a aplicação usará `Clock`.
   - `IllegalArgumentException` (argumento) / `IllegalStateException` (estado); mensagens em inglês sem dados pessoais; validar tudo antes de alterar (sem alteração parcial); `toString()` sem dados pessoais nem conteúdo de mensagens.
   - `workspaceId` obrigatório e imutável; use `DomainChecks.requireSameWorkspace` para consistência. Isso não substitui integridade no banco nem autorização.
-- **Persistência:** schema exclusivamente via Flyway (`db/migration/V<n>__<description>.sql`); `ddl-auto=validate`; `open-in-view=false`; nunca editar migration já aplicada (V1 já foi aplicada; mudanças exigem V2+). Ver `docs/persistence.md` e ADRs 0006/0007:
+- **Persistência:** schema exclusivamente via Flyway (`db/migration/V<n>__<description>.sql`); `ddl-auto=validate`; `open-in-view=false`; nunca editar migration já aplicada (V1–V5 já foram aplicadas; mudanças exigem V6+). Ver `docs/persistence.md` e ADRs 0006/0007:
   - Entidades `<X>JpaEntity` separadas do domínio, package-private; mapeadores `<X>Mapper` explícitos em Java puro; leitura sempre via `restore(...)`; sem MapStruct, Lombok, reflexão ou `BaseEntity`.
   - Portas em `application/port`; leituras de agregados de tenant **sempre** com `workspaceId`; listagens com `PageQuery` e ordenação determinística; nada de `findAll` global.
   - Repositórios Spring Data estendem a interface marcadora `Repository` (não `JpaRepository`). Criação com `EntityManager.persist` (nunca `merge`/upsert); atualização localiza por `(workspace_id, id)`.
@@ -79,7 +81,17 @@ Não crie diretórios vazios nem módulos sem código real.
   - FKs compostas `(workspace_id, x_id)` para toda referência entre agregados de tenant; enums como `VARCHAR` + `CHECK`; instantes `TIMESTAMPTZ` truncados para microssegundos (`PersistenceInstants`).
   - `Conversation` usa concorrência otimista: leia `VersionedConversation`, atualize com `update(conversation, expectedVersion)`. Não recarregue a versão mais recente para aplicar um estado antigo.
   - Mensagens são imutáveis (sem update/delete; trigger no banco). Integridade relacional não é autorização.
-- **Multi-tenant (a partir da Etapa 3):** `workspace_id` em toda tabela de dados de cliente; escopo vem da identidade autenticada; testes de isolamento obrigatórios.
+- **Autenticação e autorização (ver `docs/authentication.md`, `docs/security.md`, ADRs 0008–0010):**
+  - Sessões no servidor (Spring Session JDBC), cookie `HttpOnly` (`__Host-eifala_session`), CSRF em toda operação que altera estado (`X-XSRF-TOKEN`). Nunca desative CSRF nem `Secure` fora do perfil `local`. Sem JWT, sem tokens em `localStorage`/`sessionStorage`.
+  - Padrão restritivo: toda rota nova exige autenticação; liberar algo publicamente exige justificativa e teste.
+  - A sessão guarda apenas o id do usuário, o instante do login e o workspace selecionado; papéis e permissões são lidos do banco a cada requisição.
+  - Endpoints escopados recebem `WorkspaceAccess` como parâmetro (resolvido da sessão + vínculo atual). Nunca use `workspaceId`, `userId` ou `role` vindos do cliente para autorizar; com workspace na URL, chame `access.requireSameWorkspace`. Controllers não chamam `WorkspaceAccessService` (ArchUnit).
+  - Permissões explícitas por papel em `WorkspaceRole.permissions()`; crie uma permissão só junto com a operação que a usa e atualize a matriz em `docs/security.md`. Sem papel global.
+  - Senhas: `PasswordPolicy` (12–128, NFKC) + `PasswordEncoder` (Argon2id via `DelegatingPasswordEncoder`); nunca registrar senha, hash, cookie, token CSRF ou id de sessão em log, DTO ou auditoria.
+  - Falhas de login sempre genéricas (sem enumeração); auditoria de segurança em `SecurityAudit`.
+  - BFF: rotas explícitas por operação em `web/src/app/api/auth/*` usando `forwardToBackend`; nunca proxy genérico; `EIFALA_API_URL` só no servidor (nada de `NEXT_PUBLIC_` para configuração interna).
+  - Provisionamento só pelo comando local (perfil `provision`); sem endpoint de bootstrap, sem credenciais padrão.
+- **Multi-tenant:** `workspace_id` em toda tabela de dados de cliente; escopo vem da identidade autenticada; testes de isolamento obrigatórios (HTTP com sessões reais + SQL direto). Row-Level Security não está ativo.
 - **Integrações/webhooks:** idempotentes (deduplicação por ID externo), validação de assinatura, adaptadores no módulo `integration`.
 - **IA:** acesso via abstração própria do módulo `ai`; registrar consumo e custo por empresa.
 - Rastreabilidade de operações importantes (módulo `audit`), observabilidade e escalabilidade proporcional à necessidade real.
@@ -93,6 +105,8 @@ cp .env.example .env                       # uma vez; defina EIFALA_DB_PASSWORD
 docker compose up -d                       # PostgreSQL em 127.0.0.1:5434
 cd backend && ./mvnw spring-boot:run       # perfil local (lê ../.env); Windows: .\mvnw.cmd
 cd web && npm ci && npm run dev            # http://localhost:3000
+# Primeira conta (usuário + empresa + OWNER), senha digitada sem eco — ver docs/authentication.md §11:
+cd backend && ./mvnw -q package -DskipTests && java -jar target/eifala-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local,provision --eifala.provision.email=... --eifala.provision.display-name="..." --eifala.provision.workspace-name="..."
 ```
 
 Neste ambiente Windows o JDK padrão no PATH pode não ser o 21. Para o backend, defina `JAVA_HOME` para o JDK 21 na própria execução (ex.: Git Bash: `export JAVA_HOME="/c/Program Files/Java/jdk-21.0.10"`), sem alterar configurações do sistema.
@@ -103,6 +117,8 @@ Neste ambiente Windows o JDK padrão no PATH pode não ser o 21. Para o backend,
 cd backend && ./mvnw verify                # todos os testes + build; requer JDK 21 e Docker (Testcontainers)
 cd backend && ./mvnw test -Dtest='*.domain.*Test,DomainArchitectureTest'   # domínio + arquitetura, sem Docker
 cd backend && ./mvnw test -Dtest='*RepositoryAdapterTests,TenantIsolationTests,DatabaseSchemaTests'   # persistência (Docker)
+cd backend && ./mvnw test -Dtest='AuthenticationIntegrationTests,WorkspaceIsolationTests,*ArchitectureTest'   # segurança (Docker)
+cd web && npm run test:e2e                 # Playwright (requer JDK 21 em JAVA_HOME, Docker e Google Chrome)
 cd web && npm run lint && npm run typecheck && npm run build
 docker compose config --quiet              # valida o compose.yaml
 ```

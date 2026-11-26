@@ -1,15 +1,25 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useState } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { sendWithCsrf } from "@/lib/client/bff-client";
+import { workspaceHref } from "@/lib/navigation";
 
-type LoginResponse = { currentWorkspace: unknown };
-
-function hasCurrentWorkspace(body: unknown): boolean {
-  return typeof body === "object" && body !== null && (body as LoginResponse).currentWorkspace != null;
+/** Workspace selected automatically at login (only when the user has exactly one). */
+function selectedWorkspaceId(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const current = (body as { currentWorkspace?: unknown }).currentWorkspace;
+  if (typeof current !== "object" || current === null) return null;
+  const id = (current as { id?: unknown }).id;
+  return typeof id === "string" ? id : null;
 }
 
+/** Messages never say whether the account exists. */
 function failureMessage(status: number, retryAfterSeconds: number | null): string {
   if (status === 401) return "E-mail ou senha inválidos.";
   if (status === 429) {
@@ -23,17 +33,15 @@ function failureMessage(status: number, retryAfterSeconds: number | null): strin
   return "Não foi possível conectar ao serviço. Tente novamente em instantes.";
 }
 
-export function LoginForm() {
+export function LoginForm({ sessionEnded }: { sessionEnded: boolean }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const ids = { email: useId(), password: useId(), error: useId() };
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const sessionEnded = searchParams.get("sessao") === "encerrada";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
@@ -45,7 +53,8 @@ export function LoginForm() {
     setError(null);
     const result = await sendWithCsrf("/api/auth/login", "POST", { email, password });
     if (result.ok) {
-      router.replace(hasCurrentWorkspace(result.body) ? "/app" : "/select-workspace");
+      const workspaceId = selectedWorkspaceId(result.body);
+      router.replace(workspaceId ? workspaceHref(workspaceId) : "/select-workspace");
       return;
     }
     setError(failureMessage(result.status, result.retryAfterSeconds));
@@ -55,70 +64,46 @@ export function LoginForm() {
   return (
     <form className="mt-8 flex flex-col gap-5" onSubmit={handleSubmit} noValidate aria-describedby={error ? ids.error : undefined}>
       {sessionEnded && !error ? (
-        <p role="status" className="rounded-md border border-graphite/20 bg-white/60 px-3 py-2 text-sm">
+        <Alert tone="info" role="status">
           Sua sessão terminou. Entre novamente para continuar.
-        </p>
+        </Alert>
       ) : null}
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={ids.email} className="text-sm font-medium">
-          E-mail
-        </label>
-        <input
+      <FormField label="E-mail" htmlFor={ids.email}>
+        <Input
           id={ids.email}
           name="email"
           type="email"
           autoComplete="username"
           inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
           required
           aria-invalid={error ? true : undefined}
-          className="h-11 rounded-md border border-graphite/55 bg-white px-3 text-base outline-none focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/40"
+          aria-describedby={error ? ids.error : undefined}
         />
-      </div>
+      </FormField>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={ids.password} className="text-sm font-medium">
-          Senha
-        </label>
-        <div className="flex items-stretch gap-2">
-          <input
-            id={ids.password}
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            aria-invalid={error ? true : undefined}
-            className="h-11 min-w-0 flex-1 rounded-md border border-graphite/55 bg-white px-3 text-base outline-none focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/40"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((visible) => !visible)}
-            aria-pressed={showPassword}
-            aria-controls={ids.password}
-            className="h-11 shrink-0 rounded-md border border-graphite/55 px-3 text-sm font-medium hover:bg-graphite/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
-          >
-            {showPassword ? "Ocultar" : "Mostrar"}
-            <span className="sr-only"> senha</span>
-          </button>
-        </div>
-      </div>
+      <FormField label="Senha" htmlFor={ids.password}>
+        <PasswordInput
+          id={ids.password}
+          name="password"
+          autoComplete="current-password"
+          required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? ids.error : undefined}
+        />
+      </FormField>
 
-      <div aria-live="assertive" className="min-h-0">
-        {error ? (
-          <p id={ids.error} role="alert" className="rounded-md border border-[#9b2c2c]/40 bg-[#fdf2f2] px-3 py-2 text-sm text-[#7a1f1f]">
-            {error}
-          </p>
-        ) : null}
-      </div>
+      {error ? (
+        <Alert id={ids.error} tone="danger" role="alert">
+          {error}
+        </Alert>
+      ) : null}
 
-      <button
-        type="submit"
-        disabled={submitting}
-        aria-busy={submitting}
-        className="h-11 rounded-md bg-forest px-4 font-medium text-offwhite hover:bg-forest/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-wait disabled:opacity-75"
-      >
-        {submitting ? "Entrando…" : "Entrar"}
-      </button>
+      <Button type="submit" size="lg" loading={submitting} loadingText="Entrando…" className="w-full">
+        Entrar
+      </Button>
     </form>
   );
 }

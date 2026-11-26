@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Manrope } from "next/font/google";
+import { connection } from "next/server";
 import "./globals.css";
 
 /*
@@ -20,6 +21,14 @@ const sans = Inter({
   display: "swap",
 });
 
+/**
+ * Every page is rendered per request (no prerendered static shell), so Next.js can attach the
+ * per-request Content Security Policy nonce to all of its scripts (see src/proxy.ts). A prerendered
+ * shell would carry scripts without the nonce, which the policy blocks. `instant = false` allows the
+ * root layout to wait for the request instead of streaming a static shell first.
+ */
+export const instant = false;
+
 export const metadata: Metadata = {
   title: { default: "Ei, fala!", template: "%s · Ei, fala!" },
   description: "Plataforma de atendimento inteligente. Toda boa conexão começa com uma conversa.",
@@ -31,7 +40,8 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  await connection();
   return (
     <html lang="pt-BR" className={`${display.variable} ${sans.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>

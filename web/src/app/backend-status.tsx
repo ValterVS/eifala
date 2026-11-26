@@ -9,9 +9,9 @@ export async function BackendStatusText() {
   if (status.state === "online") {
     return (
       <span className="inline-flex items-center gap-2">
-        <span aria-hidden="true" className="size-2 rounded-full bg-forest" />
+        <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
         Conectada
-        <span className="text-graphite/60">
+        <span className="text-foreground-muted">
           · {status.info.name} {status.info.version}
         </span>
       </span>
@@ -20,9 +20,9 @@ export async function BackendStatusText() {
 
   return (
     <span className="inline-flex items-center gap-2">
-      <span aria-hidden="true" className="size-2 rounded-full border border-graphite/60" />
+      <span aria-hidden="true" className="size-2 rounded-full border border-border-strong" />
       Indisponível
-      <span className="text-graphite/60">· {status.reason}</span>
+      <span className="text-foreground-muted">· {status.reason}</span>
     </span>
   );
 }

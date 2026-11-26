@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import {
   type AccessibleWorkspace,
   type BackendResult,
@@ -12,29 +13,30 @@ import {
 } from "./backend";
 
 /**
- * Data access for protected pages. Every call asks the backend, with the browser's session cookie,
- * at request time: nothing about the session is cached by Next.js, so logout, expiry and revoked
- * access take effect on the next render.
+ * Data access for protected pages. Every call asks the backend, with the browser's session cookie, at
+ * request time: nothing about the session is cached across requests, so logout, expiry and revoked
+ * access take effect on the next render. React's cache() only deduplicates calls within one render
+ * (the layout and the page of the same request share one backend call).
  */
 
-export async function getCurrentUser(): Promise<BackendResult<CurrentUser>> {
+export const getCurrentUser = cache(async (): Promise<BackendResult<CurrentUser>> => {
   return backendGet("/api/v1/auth/me", (await cookies()).getAll(), isCurrentUser);
-}
+});
 
-export async function getAccessibleWorkspaces(): Promise<BackendResult<AccessibleWorkspace[]>> {
+export const getAccessibleWorkspaces = cache(async (): Promise<BackendResult<AccessibleWorkspace[]>> => {
   return backendGet("/api/v1/auth/workspaces", (await cookies()).getAll(), isAccessibleWorkspaceList);
+});
+
+/**
+ * The workspace named in the page URL, authorized by the backend against the current membership
+ * (ADR 0011). Independent of the workspace selected in the session, which other tabs may change.
+ */
+export const getWorkspace = cache(async (workspaceId: string): Promise<BackendResult<CurrentWorkspace>> => {
+  return backendGet(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}`, (await cookies()).getAll(), isCurrentWorkspace);
+});
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
 }
-
-export async function getCurrentWorkspace(): Promise<BackendResult<CurrentWorkspace>> {
-  return backendGet("/api/v1/workspaces/current", (await cookies()).getAll(), isCurrentWorkspace);
-}
-
-export const ROLE_LABELS: Record<string, string> = {
-  OWNER: "Proprietário(a)",
-  ADMIN: "Administrador(a)",
-  AGENT: "Atendente",
-};
-
-export const PERMISSION_LABELS: Record<string, string> = {
-  WORKSPACE_VIEW: "Ver os dados da empresa",
-};

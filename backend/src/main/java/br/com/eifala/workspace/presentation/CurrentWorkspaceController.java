@@ -11,12 +11,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Workspace-scoped API. {@link WorkspaceAccess} is resolved from the authenticated session and the
- * current membership; this controller never reads a workspace id from the request.
+ * Workspace-scoped API. {@link WorkspaceAccess} is resolved by the security layer from the authenticated
+ * user's current membership: for {@code /{workspaceId}} the workspace named in the path is authorized
+ * explicitly; for {@code /current}, the one selected in the session. This controller never authorizes
+ * anything itself.
  */
 @RestController
 @RequestMapping("/api/v1/workspaces")
@@ -32,6 +35,17 @@ class CurrentWorkspaceController {
     @GetMapping("/current")
     @Operation(summary = "Data of the selected workspace, with the user's current role and permissions")
     CurrentWorkspaceResponse current(WorkspaceAccess access) {
+        return CurrentWorkspaceResponse.from(currentWorkspace.describe(access));
+    }
+
+    /**
+     * Data of a workspace named explicitly, with the user's role and permissions there. The web pages use
+     * this form, so each browser tab keeps working on the workspace in its own URL.
+     */
+    @GetMapping("/{workspaceId}")
+    @Operation(summary = "Data of a workspace the user is a member of, with their current role and permissions")
+    CurrentWorkspaceResponse byId(@PathVariable UUID workspaceId, WorkspaceAccess access) {
+        access.requireSameWorkspace(workspaceId);
         return CurrentWorkspaceResponse.from(currentWorkspace.describe(access));
     }
 

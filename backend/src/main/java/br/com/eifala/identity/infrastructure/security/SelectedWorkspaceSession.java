@@ -16,8 +16,9 @@ import org.springframework.stereotype.Component;
  * re-authorization fails the selection is removed and the request is denied.
  *
  * <p>The session is shared by all tabs of a browser, so selecting another workspace in one tab changes
- * it for the others. Future state-changing endpoints must name their target workspace explicitly and
- * check it with {@link WorkspaceAccess#requireSameWorkspace}.
+ * it for the others. The selection is therefore only a default (where {@code /app} lands): every
+ * workspace-scoped operation names its target workspace in the path and is authorized with
+ * {@link #authorizeExplicit}, which neither reads nor changes the selection.
  */
 @Component
 public class SelectedWorkspaceSession {
@@ -65,6 +66,17 @@ public class SelectedWorkspaceSession {
             session.removeAttribute(SessionAttributes.SELECTED_WORKSPACE);
             throw denied;
         }
+    }
+
+    /**
+     * Authorizes a workspace named explicitly by the request (in its path) against the user's current
+     * membership. Independent of the session's selection, so an operation aimed at one workspace can
+     * never run on another one selected meanwhile in a different tab.
+     *
+     * @throws WorkspaceAccessDeniedException when not allowed (audited)
+     */
+    public WorkspaceAccess authorizeExplicit(SessionUser user, UUID workspaceId) {
+        return selection.reauthorize(user.userId(), workspaceId);
     }
 
     /** Like {@link #require}, but empty instead of failing when there is no valid selection. */

@@ -16,5 +16,6 @@ Cada ADR descreve contexto, decisão e consequências. ADRs aceitos não são ed
 | [0008](0008-server-side-session-authentication.md) | Autenticação por sessões no servidor (Spring Security + Spring Session JDBC) | Aceito |
 | [0009](0009-multitenant-authorization.md) | Autorização multi-tenant por vínculo atual com o workspace | Aceito |
 | [0010](0010-bff-and-cookie-security.md) | BFF no Next.js, cookies e proteção CSRF | Aceito |
+| [0011](0011-explicit-workspace-in-urls.md) | Workspace explícito na URL de toda operação empresarial | Aceito |
 
 Modelo para novos ADRs: copie a estrutura de um existente (Status, Data, Contexto, Decisão, Consequências) e numere sequencialmente.

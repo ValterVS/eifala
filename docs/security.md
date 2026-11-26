@@ -89,10 +89,12 @@ flowchart TD
     F2 -- não --> INV[invalida sessão + SESSION_INVALIDATED] --> U401
     F2 -- sim --> A{Rota pública/autenticada<br/>ou escopada?}
     A -- autenticada --> OK[Controller]
-    A -- escopada --> W{Workspace selecionado<br/>na sessão?}
+    A -- escopada --> E{"{workspaceId} no caminho?"}
+    E -- sim --> M{Workspace ACTIVE e<br/>vínculo ACTIVE no banco?}
+    E -- "não (só /workspaces/current)" --> W{Workspace selecionado<br/>na sessão?}
     W -- não --> NS[403 workspace-not-selected]
-    W -- sim --> M{Workspace ACTIVE e<br/>vínculo ACTIVE no banco?}
-    M -- não --> D[remove seleção + WORKSPACE_ACCESS_DENIED<br/>403 workspace-access-denied]
+    W -- sim --> M
+    M -- não --> D[WORKSPACE_ACCESS_DENIED<br/>403 workspace-access-denied]
     M -- sim --> C[WorkspaceAccess<br/>userId, workspaceId, papel, permissões]
     C --> P{access.require(permissão)}
     P -- não --> PD[403 permission-denied]
@@ -101,12 +103,32 @@ flowchart TD
 
 - `WorkspaceAccess` só pode ser criado por `WorkspaceAccessService`, pois o construtor é restrito ao pacote. Controllers o recebem por argumento resolvido a partir da sessão e não chamam o serviço diretamente (regras ArchUnit).
 - O workspace nunca vem do cliente: `workspaceId`, `userId` ou `role` enviados no corpo, na query ou em cabeçalhos (`X-Workspace-Id`, `X-Tenant-Id`, `X-User-Id`) são ignorados (testes 4–6).
-- APIs futuras com workspace na URL devem chamar `access.requireSameWorkspace(id)`.
+- Com `{workspaceId}` no caminho, o resolver autoriza **esse** workspace (seção 4.1). A chamada `access.requireSameWorkspace(id)` no controller fica como verificação redundante.
 - 404 versus 403: negações de workspace respondem sempre 403 com a mesma mensagem, quer o workspace exista, pertença a outra empresa ou esteja desativado. A existência não é revelada. Recursos de outras empresas em APIs futuras devem responder 404, como os repositórios já fazem.
+
+### 4.1 Workspace explícito (contrato para todas as operações empresariais)
+
+**Problema.** A sessão é uma só para todas as abas do navegador. Se a aba 1 mostra a empresa A e a aba 2 troca a seleção para B, uma operação disparada na aba 1 e resolvida pela seleção da sessão seria executada **silenciosamente em B**.
+
+**Contrato (obrigatório a partir desta etapa):**
+1. **Toda operação sobre dados de uma empresa nomeia a empresa no caminho:** `/api/v1/workspaces/{workspaceId}/...`. Isso vale para leituras e, principalmente, para operações que alteram estado.
+2. O backend autoriza esse `{workspaceId}` **a cada requisição**, contra a identidade autenticada e o vínculo atual (usuário, empresa e vínculo `ACTIVE`, papel e permissões lidos do banco). A negação é auditada (`WORKSPACE_ACCESS_DENIED`) e responde 403 igual para empresa alheia, inexistente ou desativada.
+3. O id no caminho é **um pedido, não uma autorização**. Ids no corpo, na query ou em cabeçalhos continuam ignorados.
+4. A seleção guardada na sessão é **só uma preferência**: decide para onde `/app` leva depois do login. Ela nunca define o alvo de uma operação, e o acesso explícito não lê nem altera essa seleção.
+5. O frontend carrega a empresa na URL: `/app/{workspaceId}/...`. Cada aba fica na empresa da própria URL, e links e formulários dentro dela apontam para a mesma empresa. Trocar de empresa numa aba não muda o que as outras abas exibem nem o alvo das operações delas.
+6. A única rota escopada pela sessão é `GET /api/v1/workspaces/current`, somente leitura, mantida por compatibilidade.
+
+**Como é garantido:**
+- `WorkspaceAccessArgumentResolver`: quando o mapeamento do handler declara `{workspaceId}`, o `WorkspaceAccess` é criado para esse workspace por `SelectedWorkspaceSession.authorizeExplicit` (via `WorkspaceSelection.reauthorize`, que audita negações). Sem a variável, o resolver usa a seleção da sessão. Um id que não é UUID resulta em 400 `invalid-input`, sem ecoar o valor.
+- `WorkspaceScopedEndpointContractTests` percorre todos os handlers registrados e falha se algum receber `WorkspaceAccess` sem `{workspaceId}` no caminho, com exceção de `GET /api/v1/workspaces/current`. Verifiquei que o teste falha quando a exceção é removida.
+- `WorkspaceIsolationTests` (seção 5, cenários 16–22) inclui o caso das duas abas: a seleção muda para B e a leitura explícita de A continua devolvendo A com o papel de A, sem alterar a seleção.
+- **Contexto desatualizado:** quando o acesso à empresa da URL é revogado, a próxima requisição da aba recebe 403, e a página leva o usuário para `/select-workspace?acesso=indisponivel` com uma mensagem. Não existe estado empresarial no cliente que possa sobreviver à troca.
+
+**Para as próximas etapas:** cada novo controller escopado usa `@RequestMapping("/api/v1/workspaces/{workspaceId}/<recurso>")` e recebe `WorkspaceAccess`. Cada nova rota do BFF que altera estado em nome de uma empresa recebe o `workspaceId` da URL da página, nunca de um estado global do cliente.
 
 ## 5. Isolamento entre empresas: evidências
 
-`WorkspaceIsolationTests` (17 testes) usam sessões reais, cookies reais e linhas reais no PostgreSQL. Os dois workspaces independentes têm:
+`WorkspaceIsolationTests` (24 testes) usam sessões reais, cookies reais e linhas reais no PostgreSQL. Os dois workspaces independentes têm:
 - um usuário exclusivo de A;
 - um usuário exclusivo de B;
 - um usuário OWNER em A e AGENT em B;
@@ -130,6 +152,13 @@ flowchart TD
 | 12 | Agente | permissões apenas `WORKSPACE_VIEW`, nada administrativo |
 | 13 | Sem autenticação | 401 em todas as rotas |
 | 14 | Requisição direta ao backend sem CSRF | 403; seleção não muda |
+| 16 | Duas abas: seleção muda para B, a aba 1 lê `/workspaces/{A}` | A com papel OWNER; seleção continua B |
+| 17 | `/workspaces/{B}` sem nenhuma seleção | 200; seleção continua vazia |
+| 18 | `/workspaces/{B}` sem vínculo × id inexistente | 403 idênticos, auditado `NO_MEMBERSHIP`; seleção própria intacta |
+| 19 | `/workspaces/{A}` com `workspaceId` de B na query, no corpo e em cabeçalho | o caminho prevalece: A |
+| 20 | Papel alterado e depois vínculo desativado, acessando `/workspaces/{A}` | o novo papel vale na hora; depois 403 (`MEMBERSHIP_INACTIVE`); B continua acessível |
+| 21 | `/workspaces/{id}` com empresa desativada ou vínculo inativo | 403 |
+| 22 | `/workspaces/{id}` sem sessão ou com id inválido | 401, ou 400 sem ecoar o valor |
 
 A integridade relacional da Etapa 2 continua testada (`TenantIsolationTests`, `AgentMembershipIntegrityTests`). A camada de aplicação tem testes sem Spring (`WorkspaceAccessServiceTest`).
 

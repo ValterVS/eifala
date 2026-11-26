@@ -81,11 +81,11 @@ Não crie diretórios vazios nem módulos sem código real.
   - FKs compostas `(workspace_id, x_id)` para toda referência entre agregados de tenant; enums como `VARCHAR` + `CHECK`; instantes `TIMESTAMPTZ` truncados para microssegundos (`PersistenceInstants`).
   - `Conversation` usa concorrência otimista: leia `VersionedConversation`, atualize com `update(conversation, expectedVersion)`. Não recarregue a versão mais recente para aplicar um estado antigo.
   - Mensagens são imutáveis (sem update/delete; trigger no banco). Integridade relacional não é autorização.
-- **Autenticação e autorização (ver `docs/authentication.md`, `docs/security.md`, ADRs 0008–0010):**
+- **Autenticação e autorização (ver `docs/authentication.md`, `docs/security.md`, ADRs 0008–0011):**
   - Sessões no servidor (Spring Session JDBC), cookie `HttpOnly` (`__Host-eifala_session`), CSRF em toda operação que altera estado (`X-XSRF-TOKEN`). Nunca desative CSRF nem `Secure` fora do perfil `local`. Sem JWT, sem tokens em `localStorage`/`sessionStorage`.
   - Padrão restritivo: toda rota nova exige autenticação; liberar algo publicamente exige justificativa e teste.
   - A sessão guarda apenas o id do usuário, o instante do login e o workspace selecionado; papéis e permissões são lidos do banco a cada requisição.
-  - Endpoints escopados recebem `WorkspaceAccess` como parâmetro (resolvido da sessão + vínculo atual). Nunca use `workspaceId`, `userId` ou `role` vindos do cliente para autorizar; com workspace na URL, chame `access.requireSameWorkspace`. Controllers não chamam `WorkspaceAccessService` (ArchUnit).
+  - **Workspace explícito (ADR 0011):** toda operação empresarial usa `/api/v1/workspaces/{workspaceId}/...` e recebe `WorkspaceAccess` como parâmetro; o resolver autoriza o `{workspaceId}` do caminho contra o vínculo atual a cada requisição. A seleção da sessão é só preferência (compartilhada entre abas) e nunca define o alvo de uma operação; `WorkspaceScopedEndpointContractTests` falha sem `{workspaceId}`. No frontend, páginas empresariais ficam sob `/app/{workspaceId}/...`. Nunca use `workspaceId`, `userId` ou `role` do corpo, da query ou de cabeçalhos para autorizar. Controllers não chamam `WorkspaceAccessService` (ArchUnit).
   - Permissões explícitas por papel em `WorkspaceRole.permissions()`; crie uma permissão só junto com a operação que a usa e atualize a matriz em `docs/security.md`. Sem papel global.
   - Senhas: `PasswordPolicy` (12–128, NFKC) + `PasswordEncoder` (Argon2id via `DelegatingPasswordEncoder`); nunca registrar senha, hash, cookie, token CSRF ou id de sessão em log, DTO ou auditoria.
   - Falhas de login sempre genéricas (sem enumeração); auditoria de segurança em `SecurityAudit`.

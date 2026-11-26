@@ -174,7 +174,7 @@ sequenceDiagram
 - `GET /api/v1/auth/workspaces` lista apenas workspaces ativos com vínculo ativo do usuário autenticado.
 - O id enviado pelo cliente é só um pedido. O id guardado na sessão é **reautorizado em toda requisição** que precisa de workspace. Se o acesso foi revogado, a seleção é removida, a requisição recebe 403 e o evento é auditado.
 - Uma seleção negada não altera a seleção anterior, que continua sendo reautorizada a cada uso.
-- **Abas:** a sessão é compartilhada entre as abas do navegador, então trocar de empresa em uma aba muda a empresa das outras. Hoje só existem leituras. Futuras operações de escrita devem informar o workspace alvo e conferi-lo com `WorkspaceAccess.requireSameWorkspace`, para não agir na empresa errada.
+- **Abas:** a sessão é compartilhada entre as abas do navegador. Por isso a seleção é só uma preferência, que decide para onde `/app` leva. As páginas trabalham com a empresa **explícita na URL** (`/app/{workspaceId}`), e o backend autoriza esse id a cada requisição (`GET /api/v1/workspaces/{workspaceId}`). Trocar de empresa em uma aba não muda o que as outras exibem nem o alvo das operações delas. Contrato completo: [security.md §4.1](security.md#41-workspace-explícito-contrato-para-todas-as-operações-empresariais).
 - Sem workspace acessível, a interface mostra "Nenhuma empresa disponível", e as rotas escopadas respondem 403 `workspace-not-selected`.
 
 ## 10. Endpoints implementados
@@ -189,7 +189,8 @@ sequenceDiagram
 | `GET /api/v1/auth/me` | sessão | 200 `{id, displayName, email, currentWorkspace}` · 401 |
 | `GET /api/v1/auth/workspaces` | sessão | 200 `[{id, name, role}]` |
 | `PUT /api/v1/auth/workspace` | sessão + CSRF | 200 `{id, name, role, permissions}` · 400 · 403 |
-| `GET /api/v1/workspaces/current` | sessão + workspace autorizado + `WORKSPACE_VIEW` | 200 `{id, name, createdAt, role, permissions}` · 401 · 403 |
+| `GET /api/v1/workspaces/{workspaceId}` | sessão + vínculo ativo com **esse** workspace + `WORKSPACE_VIEW` (independe da seleção) | 200 `{id, name, createdAt, role, permissions}` · 400 (id inválido) · 401 · 403 |
+| `GET /api/v1/workspaces/current` | sessão + workspace selecionado autorizado + `WORKSPACE_VIEW` | 200 `{id, name, createdAt, role, permissions}` · 401 · 403 |
 | Swagger (`/v3/api-docs`, `/swagger-ui`) | somente perfil `local` | fora dele: 401 sem sessão, 404 com sessão |
 
 Qualquer outra rota exige autenticação (padrão restritivo). Os erros seguem Problem Details (`application/problem+json`, `type` com o prefixo `urn:eifala:problem:`) e não expõem stack traces, SQL, nomes de constraint nem caminhos internos.

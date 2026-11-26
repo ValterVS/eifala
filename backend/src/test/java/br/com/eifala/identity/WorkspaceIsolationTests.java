@@ -277,6 +277,96 @@ class WorkspaceIsolationTests {
         assertThat(browser.put("/api/v1/auth/workspace", "{}").getStatus()).isEqualTo(400);
     }
 
+    // --- Explicit workspace in the path: GET /api/v1/workspaces/{workspaceId} ----------------------------
+
+    /** Two tabs share one session: what one tab selects must never redirect the other tab's requests. */
+    @Test
+    void explicitWorkspaceIgnoresTheWorkspaceSelectedInAnotherTab() throws Exception {
+        BrowserClient browser = loggedIn(ownerOfAAgentOfB);
+        select(browser, workspaceA); // tab 1 works on A
+        select(browser, workspaceB); // tab 2 switches the session to B
+
+        String tabOne = browser.get("/api/v1/workspaces/" + workspaceA).getContentAsString();
+
+        assertThat(tabOne).contains("\"id\":\"" + workspaceA + "\"", "\"role\":\"OWNER\"")
+                .doesNotContain(workspaceB.toString());
+        // Reading A explicitly did not change the session's selection either.
+        assertThat(browser.get("/api/v1/workspaces/current").getContentAsString())
+                .contains("\"id\":\"" + workspaceB + "\"", "\"role\":\"AGENT\"");
+    }
+
+    @Test
+    void explicitWorkspaceWorksWithoutAnySelection() throws Exception {
+        BrowserClient browser = loggedIn(ownerOfAAgentOfB);
+
+        MockHttpServletResponse response = browser.get("/api/v1/workspaces/" + workspaceB);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"id\":\"" + workspaceB + "\"", "\"name\":\"Empresa B\"");
+        assertThat(browser.get("/api/v1/workspaces/current").getContentAsString()).contains("workspace-not-selected");
+    }
+
+    @Test
+    void explicitForeignOrUnknownWorkspaceIsDeniedIdenticallyAndAudited() throws Exception {
+        BrowserClient browser = loggedIn(onlyA);
+
+        MockHttpServletResponse foreign = browser.get("/api/v1/workspaces/" + workspaceB);
+        MockHttpServletResponse unknown = browser.get("/api/v1/workspaces/" + UUID.randomUUID());
+
+        assertThat(foreign.getStatus()).isEqualTo(403);
+        assertThat(foreign.getContentAsString()).contains("workspace-access-denied").doesNotContain("Empresa B")
+                .isEqualTo(unknown.getContentAsString());
+        assertThat(auditReason(onlyA, "WORKSPACE_ACCESS_DENIED", workspaceB)).containsExactly("NO_MEMBERSHIP");
+        // The denial did not touch the session's own, still valid selection.
+        assertThat(browser.get("/api/v1/workspaces/current").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void explicitWorkspaceInThePathWinsOverIdsInQueryBodyOrHeaders() throws Exception {
+        BrowserClient browser = loggedIn(ownerOfAAgentOfB);
+
+        MockHttpServletResponse response = browser.perform(browser.builder(HttpMethod.GET,
+                        "/api/v1/workspaces/" + workspaceA + "?workspaceId=" + workspaceB,
+                        "{\"workspaceId\":\"" + workspaceB + "\"}", false)
+                .header("X-Workspace-Id", workspaceB.toString()));
+
+        assertThat(response.getContentAsString()).contains("\"id\":\"" + workspaceA + "\"")
+                .doesNotContain(workspaceB.toString());
+    }
+
+    @Test
+    void revokingAccessBlocksTheExplicitWorkspaceOnTheNextRequest() throws Exception {
+        BrowserClient browser = loggedIn(ownerOfAAgentOfB);
+        assertThat(browser.get("/api/v1/workspaces/" + workspaceA).getStatus()).isEqualTo(200);
+
+        fixtures.changeRole(workspaceA, ownerOfAAgentOfB, WorkspaceRole.ADMIN);
+        assertThat(browser.get("/api/v1/workspaces/" + workspaceA).getContentAsString()).contains("\"role\":\"ADMIN\"");
+
+        fixtures.deactivateMembership(workspaceA, ownerOfAAgentOfB);
+        assertThat(browser.get("/api/v1/workspaces/" + workspaceA).getStatus()).isEqualTo(403);
+        assertThat(auditReason(ownerOfAAgentOfB, "WORKSPACE_ACCESS_DENIED", workspaceA))
+                .containsExactly("MEMBERSHIP_INACTIVE");
+        // The other company is unaffected.
+        assertThat(browser.get("/api/v1/workspaces/" + workspaceB).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void explicitInactiveWorkspaceOrInactiveMembershipIsDenied() throws Exception {
+        assertThat(loggedIn(memberOfInactiveWorkspace).get("/api/v1/workspaces/" + inactiveWorkspace).getStatus())
+                .isEqualTo(403);
+        assertThat(loggedIn(inactiveMembership).get("/api/v1/workspaces/" + workspaceA).getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    void explicitWorkspaceRequiresAuthenticationAndAValidIdentifier() throws Exception {
+        BrowserClient anonymous = new BrowserClient(mvc);
+        assertThat(anonymous.get("/api/v1/workspaces/" + workspaceA).getStatus()).isEqualTo(401);
+
+        MockHttpServletResponse invalid = loggedIn(onlyA).get("/api/v1/workspaces/nao-e-uuid");
+        assertThat(invalid.getStatus()).isEqualTo(400);
+        assertThat(invalid.getContentAsString()).contains("invalid-input").doesNotContain("nao-e-uuid");
+    }
+
     private BrowserClient loggedIn(Account account) {
         BrowserClient browser = new BrowserClient(mvc);
         assertThat(browser.login(account.email(), account.password()).getStatus()).isEqualTo(200);

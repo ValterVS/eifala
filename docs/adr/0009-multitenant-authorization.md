@@ -22,5 +22,5 @@ Usuários são identidades globais e podem atuar em várias empresas, com papéi
 
 - Mudança de papel, desativação de vínculo ou de empresa valem na próxima requisição; o custo é uma leitura de vínculo e de workspace por requisição escopada.
 - Futuros casos de uso que alterem dados devem receber `WorkspaceAccess` explicitamente, consultar sempre com `access.workspaceId()` e, quando a URL nomear um workspace, conferir com `requireSameWorkspace`.
-- Uma sessão é compartilhada entre abas: trocar de empresa em uma aba muda a empresa das outras. Operações de escrita futuras devem informar o workspace alvo e verificá-lo.
+- Uma sessão é compartilhada entre abas: trocar de empresa em uma aba muda a seleção das outras. Resolvido pelo [ADR 0011](0011-explicit-workspace-in-urls.md): toda operação empresarial nomeia o workspace na URL.
 - A política de "último proprietário" (nunca deixar uma empresa sem `OWNER` ativo) será aplicada pelos casos de uso de administração de membros quando existirem.

@@ -17,5 +17,7 @@ Cada ADR descreve contexto, decisão e consequências. ADRs aceitos não são ed
 | [0009](0009-multitenant-authorization.md) | Autorização multi-tenant por vínculo atual com o workspace | Aceito |
 | [0010](0010-bff-and-cookie-security.md) | BFF no Next.js, cookies e proteção CSRF | Aceito |
 | [0011](0011-explicit-workspace-in-urls.md) | Workspace explícito na URL de toda operação empresarial | Aceito |
+| [0012](0012-design-system-and-ui-dependencies.md) | Design system próprio com tokens semânticos e dependências mínimas de interface | Aceito |
+| [0013](0013-nonce-content-security-policy.md) | Content Security Policy com nonce por requisição | Aceito |
 
 Modelo para novos ADRs: copie a estrutura de um existente (Status, Data, Contexto, Decisão, Consequências) e numere sequencialmente.

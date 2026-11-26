@@ -33,7 +33,7 @@ Plataforma comercial de atendimento inteligente com IA para pequenas e médias e
 - **Backend:** Java 21, Spring Boot 4.2.0 (starters modulares, Jackson 3), Maven Wrapper, Spring Web MVC, Spring Data JPA, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1, PostgreSQL driver, Spring Security 7.2 + Spring Session JDBC 4.2 (sessões no servidor, sem JWT), Bouncy Castle 1.87 (Argon2id).
 - **Testes backend:** JUnit 5, AssertJ, Mockito, Spring Boot Test (`MockMvcTester`), Testcontainers 2.x (`postgres:18.7`), ArchUnit 1.5.1 (somente teste). Testes de persistência usam `@PersistenceIntegrationTest` (contexto compartilhado, sem `@Transactional`, IDs aleatórios por teste — nunca H2 nem mocks para provar integridade). Testes de segurança usam `@SecurityIntegrationTest` + `BrowserClient` (cookies e CSRF reais sobre MockMvc, `MutableClock` para tempo) — nunca apenas mocks de `SecurityContext` para provar isolamento.
 - **Build:** o Maven Enforcer exige JDK 21 — o build falha com outro JDK.
-- **Frontend:** Next.js 16.4.6 (App Router, Cache Components, Turbopack), React 19.3, TypeScript strict, Tailwind CSS 4, ESLint 9, npm, Playwright 1.65 (E2E com Google Chrome do sistema; backend isolado via `spring-boot:test-run` + Testcontainers).
+- **Frontend:** Next.js 16.4.6 (App Router, Cache Components, Turbopack), React 19.3, TypeScript strict, Tailwind CSS 4, ESLint 9, npm, lucide-react (ícones), Manrope + Inter via `next/font` (autoservidas), Playwright 1.65 + `@axe-core/playwright` (E2E com Google Chrome do sistema; backend isolado via `spring-boot:test-run` + Testcontainers).
 - **Infra local:** Docker Compose com `postgres:18.7`.
 - **Futuro:** pgvector, provedores de LLM/embeddings (sem acoplamento a um único provedor), WhatsApp Cloud API, Gmail API (OAuth), GitHub Actions, Vercel (web), AWS (backend).
 
@@ -51,8 +51,10 @@ backend/   API Spring Boot — package br.com.eifala
            <module>/application/ (serviços de aplicação) · <module>/presentation/ (controllers, DTOs)
            identity/infrastructure/security/ (Spring Security — único lugar com Spring Security, junto de identity.presentation)
            resources/db/migration/ (Flyway V1–V5)
-web/       Next.js — src/app (rotas e BFF em src/app/api/auth), src/lib/server (somente servidor), src/lib/client, e2e/ (Playwright)
-docs/      architecture.md, domain.md, persistence.md, authentication.md, security.md, roadmap.md, adr/
+web/       Next.js — src/app (rotas; área autenticada em app/[workspaceId]; BFF em src/app/api/auth), src/components/{ui,layout,brand},
+           src/features, src/lib/server (somente servidor), src/lib/client, src/proxy.ts (CSP), public/brand, e2e/ (Playwright)
+docs/      architecture.md, domain.md, persistence.md, authentication.md, security.md, design-system.md,
+           frontend-architecture.md, roadmap.md, adr/
 compose.yaml, .env.example, CLAUDE.md, README.md
 ```
 
@@ -147,12 +149,32 @@ Execute as verificações pertinentes antes de cada commit e antes de declarar a
 
 ## 11. Diretrizes de interface
 
-- Moderna, profissional, brasileira, acolhedora e funcional. Priorize tipografia, espaçamento, contraste, acessibilidade (WCAG) e responsividade.
-- Paleta preliminar (usar com moderação): verde floresta `#205B43`, off-white `#F5F4EE`, grafite `#222925`, verde lima `#C8E6A0` (apenas destaques). Tokens em `web/src/app/globals.css` (`forest`, `offwhite`, `graphite`, `lime`).
-- Tipografia atual: Bricolage Grotesque (títulos) e Geist (texto).
-- **Evite aparência genérica de produto gerado por IA:** sem gradientes excessivos, glassmorphism, robôs decorativos, ilustrações genéricas de IA, cards desnecessários, sombras exageradas, animações sem finalidade, textos promocionais genéricos, excesso de ícones, badges ou indicadores fictícios.
-- Indicadores exibidos devem refletir dados reais.
-- Preserve a grafia oficial **Ei, fala!**.
+Fonte de verdade: `docs/design-system.md` (marca, tokens, componentes, acessibilidade) e `docs/frontend-architecture.md` (organização, Server/Client Components, navegação, CSP). ADRs 0011–0013.
+
+- Moderna, profissional, brasileira, acolhedora e funcional; densidade de aplicação empresarial usada por horas.
+- **Tokens semânticos** em `web/src/app/globals.css` (`background`, `surface`, `foreground-muted`, `primary`, `danger`...). Nunca hexadecimais nem valores arbitrários repetidos em componentes; a paleta da marca só aparece nos tokens e em `components/brand`.
+- Tipografia: Manrope (`font-display`, títulos e marca) e Inter (`font-sans`, interface). Ícones: lucide-react, sempre com texto ou nome acessível.
+- Reaproveite `components/ui` (Button, IconButton, Input, PasswordInput, FormField, Alert, Avatar, Badge, EmptyState, PageHeader, Popover) e `components/layout` (AppShell, SidebarContent, WorkspaceSwitcher, AccountMenu, StatusPage). Novo componente: semântica HTML real, teclado, foco visível, estados disabled/loading/error, e documentação no design system.
+- Páginas empresariais ficam sob `/app/{workspaceId}/...` e entram na navegação por `src/lib/navigation.ts`. Módulos futuros só aparecem como "Em breve", sem link.
+- **CSP com nonce:** nenhum `style=""` renderizado no servidor, nenhum script ou origem externa sem revisar a política (ADR 0013). Todas as páginas são renderizadas por requisição.
+- A interface usa apenas permissões devolvidas pelo backend para **exibir**; a autorização é sempre do backend. Nada de matriz de permissões no frontend.
+
+**Regras permanentes de interface:**
+1. Preservar a identidade visual e a grafia oficial **Ei, fala!**.
+2. Utilizar tokens semânticos.
+3. Reaproveitar componentes existentes.
+4. Evitar estilos arbitrários duplicados.
+5. Priorizar acessibilidade (WCAG 2.2 AA como referência; axe sem violações; teclado e foco).
+6. Utilizar dados reais.
+7. Não criar indicadores fictícios.
+8. Não criar botões sem funcionalidade.
+9. Não criar interfaces excessivamente decorativas.
+10. Não introduzir aparência genérica de produtos de IA (gradientes, glassmorphism, neon, robôs, sombras pesadas, cards para tudo).
+11. Preservar a autorização no backend.
+12. Validar interfaces em desktop e mobile.
+13. Capturar screenshots de mudanças visuais relevantes.
+14. Inspecionar visualmente no navegador antes de considerar uma implementação concluída.
+15. Criar commits incrementais após alterações relevantes e validadas.
 
 ## 12. Versionamento Git — regras obrigatórias
 

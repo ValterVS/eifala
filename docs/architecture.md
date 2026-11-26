@@ -93,7 +93,12 @@ Regras entre módulos: comunicação por API pública do módulo ou eventos de a
 - **Implementado:** a página inicial é um shell estático (nome, descrição, slogan) com o status da API transmitido por requisição (`<Suspense>` + `connection()`), obtido em `src/lib/backend-status.ts` por uma chamada real a `GET /api/v1/info` com timeout de 3 s.
 - A chamada ocorre **no servidor Next.js**: o navegador não conhece o endereço da API e não há CORS configurado no backend.
 - **Implementado (Etapa 3):** BFF (`/api/auth/csrf`, `/login`, `/logout`, `/workspace`), telas `/login`, `/select-workspace` e `/app` (dados obtidos no servidor a cada requisição, sem cache), `proxy.ts` para redirecionamento otimista, testes Playwright. Ver [ADR 0010](adr/0010-bff-and-cookie-security.md).
-- **Planejado:** design system e interface principal (Etapa 4), central de atendimento (Etapa 5).
+- **Implementado (Etapa 4):**
+  - identidade visual, design system com tokens semânticos e componentes acessíveis próprios;
+  - shell autenticado em `/app/{workspaceId}`, com a empresa explícita na URL ([ADR 0011](adr/0011-explicit-workspace-in-urls.md)), sidebar e drawer, seletor de empresa e menu de conta;
+  - CSP com nonce por requisição (todas as páginas renderizadas por requisição).
+  - Ver [`docs/design-system.md`](design-system.md), [`docs/frontend-architecture.md`](frontend-architecture.md) e ADRs [0012](adr/0012-design-system-and-ui-dependencies.md) e [0013](adr/0013-nonce-content-security-policy.md).
+- **Planejado:** central de atendimento (Etapa 5), que usará o painel principal do shell em várias colunas.
 
 ## 4. Persistência
 
@@ -112,6 +117,7 @@ Modelo multi-tenant com banco e schema compartilhados.
 - Etapa 2 (banco): `workspace_id` em todas as tabelas de tenant, FKs compostas que impedem referências entre workspaces, `workspace_id` imutável por trigger, contratos de leitura que exigem `workspaceId` e atualizações localizadas por `(workspace_id, id)`. Provado com SQL direto em `TenantIsolationTests`.
 
 - Etapa 3 (aplicação): o workspace vem da sessão autenticada e é reautorizado contra o vínculo atual a cada requisição (`WorkspaceAccess`); agentes referenciados por conversas e mensagens precisam ser membros do mesmo workspace (FKs compostas). Provado por `WorkspaceIsolationTests` e `AgentMembershipIntegrityTests`. Ver [`docs/security.md`](security.md).
+- Etapa 4 (contrato): toda operação empresarial nomeia a empresa no caminho (`/api/v1/workspaces/{workspaceId}/...`), autorizada a cada requisição; a seleção da sessão é só preferência, e abas diferentes nunca operam na empresa errada ([ADR 0011](adr/0011-explicit-workspace-in-urls.md)).
 
 **Planejado:** Row-Level Security como defesa adicional (avaliação; riscos documentados em `docs/security.md`). As futuras APIs de atendimento devem receber o mesmo contexto autorizado.
 
@@ -128,7 +134,8 @@ Filas distribuídas, Redis, Kafka e Kubernetes não são utilizados. Serão cons
 
 ### Implementado
 
-- Autenticação por sessão no servidor, cookies `HttpOnly`/`Secure`/`SameSite=Lax`, CSRF, Argon2id, limitação de tentativas, auditoria de segurança, padrão restritivo em todas as rotas ([`docs/authentication.md`](authentication.md), [`docs/security.md`](security.md)).
+- Autenticação por sessão no servidor, cookies `HttpOnly`/`Secure`/`SameSite=Lax` (configuração validada na inicialização), CSRF, Argon2id, limitação de tentativas, auditoria de segurança, padrão restritivo em todas as rotas ([`docs/authentication.md`](authentication.md), [`docs/security.md`](security.md)).
+- Content Security Policy estrita com nonce por requisição, `frame-ancestors 'none'`, `Permissions-Policy`, COOP/CORP e HSTS em HTTPS ([`docs/frontend-architecture.md`](frontend-architecture.md#9-content-security-policy)).
 - Credenciais apenas por variáveis de ambiente; `.env` não é versionado; `.env.example` contém somente valores ilustrativos.
 - Actuator expõe **apenas** `health` (com `liveness`/`readiness`), sem detalhes de componentes fora do perfil local. Endpoints como `env`, `beans`, `configprops`, `heapdump` não são expostos — verificado por teste automatizado.
 - Swagger/OpenAPI **desativado por padrão**; habilitado apenas no perfil `local`.

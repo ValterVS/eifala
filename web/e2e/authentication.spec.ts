@@ -1,20 +1,29 @@
 import { expect, test } from "@playwright/test";
-import { ACCOUNTS, expectNoHorizontalScroll, formAlert, login, password, rateLimitedAccount, screenshot } from "./support";
-
-const SESSION_COOKIE = "__Host-eifala_session";
+import {
+  ACCOUNTS,
+  SESSION_COOKIE,
+  WORKSPACE_URL,
+  expectNoHorizontalScroll,
+  formAlert,
+  login,
+  loginAndLand,
+  openAccountMenu,
+  password,
+  rateLimitedAccount,
+  screenshot,
+} from "./support";
 
 test.describe("login page", () => {
   test("is accessible by keyboard, labelled and fits the viewport", async ({ page }, testInfo) => {
     await page.goto("/login");
 
-    await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Ei, fala!" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Entrar", level: 1 })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Ei, fala!" }).first()).toBeVisible();
     await expect(page.getByLabel("E-mail")).toHaveAttribute("autocomplete", "username");
     await expect(page.getByLabel("Senha", { exact: true })).toHaveAttribute("type", "password");
     await expectNoHorizontalScroll(page);
 
-    // Tab order: brand link, e-mail, password, show/hide, submit.
-    await page.keyboard.press("Tab");
+    // Tab order: e-mail, password, show/hide, submit.
     await page.keyboard.press("Tab");
     await expect(page.getByLabel("E-mail")).toBeFocused();
     const ring = await page.getByLabel("E-mail").evaluate((element) => getComputedStyle(element).boxShadow);
@@ -48,30 +57,34 @@ test.describe("login page", () => {
     await login(page, ACCOUNTS.agent, "senha-incorreta-123");
 
     await expect(formAlert(page)).toHaveText("E-mail ou senha inválidos.");
+    await expect(page.getByLabel("E-mail")).toHaveAttribute("aria-invalid", "true");
     await expect(page).toHaveURL(/\/login$/);
     await screenshot(page, testInfo, "login-error");
 
     await login(page, "ninguem@e2e.eifala.test", "senha-incorreta-123");
     await expect(formAlert(page)).toHaveText("E-mail ou senha inválidos.");
   });
+
+  test("asks for both fields before contacting the server", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(formAlert(page)).toHaveText("Preencha o e-mail e a senha.");
+  });
 });
 
 test.describe("authenticated flow", () => {
-  test("single-workspace user goes straight to the protected area", async ({ page }, testInfo) => {
-    await login(page, ACCOUNTS.agent);
+  test("single-workspace user goes straight to their workspace overview", async ({ page }) => {
+    await loginAndLand(page, ACCOUNTS.agent);
 
-    await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByRole("heading", { name: "Olá, Bruna Atendente" })).toBeVisible();
-    await expect(page.getByText("Clínica Aurora")).toBeVisible();
-    await expect(page.getByText("Atendente", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Olá, Bruna", level: 1 })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("Clínica Aurora");
+    await expect(page.getByRole("main").getByText("Atendente", { exact: true })).toBeVisible();
     await expect(page.getByText("Ver os dados da empresa")).toBeVisible();
     await expectNoHorizontalScroll(page);
-    await screenshot(page, testInfo, "app");
   });
 
-  test("multi-workspace user selects and switches companies with their own role in each", async ({ page }, testInfo) => {
-    await login(page, ACCOUNTS.multi);
-    await expect(page).toHaveURL(/\/select-workspace$/);
+  test("multi-workspace user chooses a company and sees their own role in it", async ({ page }, testInfo) => {
+    await loginAndLand(page, ACCOUNTS.multi, /\/select-workspace$/);
     const list = page.getByRole("list", { name: "Empresas disponíveis" });
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await expect(list).toContainText("Clínica Aurora");
@@ -80,35 +93,33 @@ test.describe("authenticated flow", () => {
     await screenshot(page, testInfo, "select-workspace");
 
     await page.getByRole("button", { name: "Entrar em Clínica Aurora" }).click();
-    await expect(page).toHaveURL(/\/app$/);
-    const home = page.getByRole("region", { name: /Olá, Carla Gestora/ });
-    await expect(home.getByText("Proprietário(a)")).toBeVisible();
+    await expect(page).toHaveURL(WORKSPACE_URL);
+    await expect(page.getByRole("main").getByText("Proprietário(a)", { exact: true })).toBeVisible();
 
-    await page.getByRole("link", { name: "Trocar de empresa" }).click();
-    await expect(page).toHaveURL(/\/select-workspace$/);
-    await expect(page.getByText("Proprietário(a) · empresa atual")).toBeVisible();
-    await page.getByRole("button", { name: "Entrar em Oficina Boa Vista" }).click();
-    await expect(page).toHaveURL(/\/app$/);
-    await expect(page.locator("header").filter({ hasText: "Empresa atual" }).getByText("Oficina Boa Vista")).toBeVisible();
-    await expect(page.getByRole("region", { name: /Olá, Carla Gestora/ }).getByText("Atendente", { exact: true }))
-      .toBeVisible();
+    // The selection page marks the company used last.
+    await page.goto("/select-workspace");
+    await expect(page.getByRole("button", { name: /Entrar em Clínica Aurora/ })).toContainText("Última usada");
+    await page.getByRole("button", { name: /Entrar em Oficina Boa Vista/ }).click();
+    await expect(page).toHaveURL(WORKSPACE_URL);
+    await expect(page.getByRole("main")).toContainText("Oficina Boa Vista");
+    await expect(page.getByRole("main").getByText("Atendente", { exact: true })).toBeVisible();
   });
 
   test("user without any workspace sees an empty state and no operational access", async ({ page }, testInfo) => {
-    await login(page, ACCOUNTS.noWorkspace);
+    await loginAndLand(page, ACCOUNTS.noWorkspace, /\/select-workspace$/);
 
-    await expect(page).toHaveURL(/\/select-workspace$/);
-    await expect(page.getByText("Nenhuma empresa disponível")).toBeVisible();
-    await screenshot(page, testInfo, "no-workspace");
+    await expect(page.getByRole("heading", { name: "Nenhuma empresa disponível" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Entrar em/ })).toHaveCount(0);
+    await screenshot(page, testInfo, "empty-state");
 
     await page.goto("/app");
     await expect(page).toHaveURL(/\/select-workspace$/);
   });
 
-  test("logout ends the session on the server", async ({ page, context }) => {
-    await login(page, ACCOUNTS.agent);
-    await expect(page).toHaveURL(/\/app$/);
+  test("logout from the account menu ends the session on the server", async ({ page, context }) => {
+    await loginAndLand(page, ACCOUNTS.agent);
 
+    await openAccountMenu(page);
     await page.getByRole("button", { name: "Sair" }).click();
     await expect(page).toHaveURL(/\/login$/);
     expect((await context.cookies()).some((cookie) => cookie.name === SESSION_COOKIE)).toBe(false);
@@ -118,24 +129,26 @@ test.describe("authenticated flow", () => {
   });
 
   test("a session invalidated on the server cannot be reused", async ({ page, context }) => {
-    await login(page, ACCOUNTS.agent);
-    await expect(page).toHaveURL(/\/app$/);
+    await loginAndLand(page, ACCOUNTS.agent);
+    const workspacePage = page.url();
     const stolen = (await context.cookies()).filter((cookie) => cookie.name === SESSION_COOKIE);
     expect(stolen).toHaveLength(1);
 
+    await openAccountMenu(page);
     await page.getByRole("button", { name: "Sair" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await context.addCookies(stolen);
 
-    await page.goto("/app");
+    await page.goto(workspacePage);
     await expect(page).toHaveURL(/\/login\?sessao=encerrada$/);
     await expect(page.getByText("Sua sessão terminou.")).toBeVisible();
+    await expect(page.getByText("Clínica Aurora")).toHaveCount(0);
   });
 });
 
 test.describe("route protection", () => {
   test("protected pages without a session redirect before rendering anything", async ({ request }) => {
-    for (const path of ["/app", "/select-workspace"]) {
+    for (const path of ["/app", "/app/7d3f4d1e-5c2b-4a8f-9e61-0f1b2c3d4e5f", "/select-workspace"]) {
       const response = await request.get(path, { maxRedirects: 0 });
       expect(response.status()).toBe(307);
       expect(response.headers().location).toMatch(/\/login$/);
@@ -153,12 +166,21 @@ test.describe("route protection", () => {
     await expect(page).toHaveURL(/\/login\?sessao=encerrada$/);
     await expect(page.getByText("Olá,")).toHaveCount(0);
   });
+
+  test("the local development cookie name is not a session in the production build", async ({ page, context, baseURL }) => {
+    await context.addCookies([
+      { name: "eifala_session", value: "Zm9yamFkbw==", domain: new URL(baseURL!).hostname, path: "/" },
+    ]);
+
+    const response = await page.request.get("/app", { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toMatch(/\/login$/);
+  });
 });
 
 test.describe("cookies, CSRF and storage", () => {
   test("session cookie is HttpOnly, Secure, Lax and host-only; CSRF cookie is readable", async ({ page, context }) => {
-    await login(page, ACCOUNTS.agent);
-    await expect(page).toHaveURL(/\/app$/);
+    await loginAndLand(page, ACCOUNTS.agent);
 
     const cookies = await context.cookies();
     const session = cookies.find((cookie) => cookie.name === SESSION_COOKIE);
@@ -166,14 +188,14 @@ test.describe("cookies, CSRF and storage", () => {
     expect(session).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/", domain: "localhost" });
     expect(session?.expires).toBe(-1); // browser-session cookie
     expect(csrf).toMatchObject({ httpOnly: false, secure: true, sameSite: "Lax" });
+    expect(cookies.some((cookie) => cookie.name === "eifala_session")).toBe(false);
 
     const documentCookies = await page.evaluate(() => document.cookie);
     expect(documentCookies).not.toContain(SESSION_COOKIE);
   });
 
   test("nothing about the session is kept in localStorage or sessionStorage", async ({ page, context }) => {
-    await login(page, ACCOUNTS.agent);
-    await expect(page).toHaveURL(/\/app$/);
+    await loginAndLand(page, ACCOUNTS.agent);
     const session = (await context.cookies()).find((cookie) => cookie.name === SESSION_COOKIE);
 
     const storage = await page.evaluate(() => ({
@@ -188,8 +210,7 @@ test.describe("cookies, CSRF and storage", () => {
   });
 
   test("state-changing BFF requests need the CSRF token and the application's own origin", async ({ page, baseURL }) => {
-    await login(page, ACCOUNTS.agent);
-    await expect(page).toHaveURL(/\/app$/);
+    await loginAndLand(page, ACCOUNTS.agent);
 
     const withoutToken = await page.request.post("/api/auth/logout", { headers: { Origin: baseURL! } });
     expect(withoutToken.status()).toBe(403);
@@ -209,15 +230,16 @@ test.describe("cookies, CSRF and storage", () => {
 
     // The session survived every rejected attempt.
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Olá, Bruna Atendente" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Olá, Bruna" })).toBeVisible();
   });
 
   test("authenticated responses are never cacheable", async ({ page }) => {
-    await login(page, ACCOUNTS.agent);
-    await expect(page).toHaveURL(/\/app$/);
+    await loginAndLand(page, ACCOUNTS.agent);
 
-    const document = await page.request.get("/app");
-    expect(document.headers()["cache-control"]).toMatch(/no-store/);
+    for (const path of [new URL(page.url()).pathname, "/app", "/select-workspace"]) {
+      const document = await page.request.get(path);
+      expect(document.headers()["cache-control"], path).toMatch(/no-store/);
+    }
     const bffResponse = await page.request.put("/api/auth/workspace", {
       headers: { Origin: new URL(page.url()).origin },
       data: {},
@@ -247,9 +269,7 @@ test.describe("resilience", () => {
     await page.getByLabel("Senha", { exact: true }).fill(password());
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
 
-    await expect(formAlert(page)).toHaveText(
-      "Não foi possível conectar ao serviço. Tente novamente em instantes.",
-    );
+    await expect(formAlert(page)).toHaveText("Não foi possível conectar ao serviço. Tente novamente em instantes.");
     await screenshot(page, testInfo, "backend-unavailable");
   });
 });

@@ -17,6 +17,8 @@ A segurança é composta, nesta ordem, por:
 
 Nenhuma camada depende do frontend: o Next.js apenas encaminha. Acessar o Spring Boot diretamente passa pelas mesmas verificações, e os testes de isolamento chamam o backend diretamente.
 
+No navegador, a Content Security Policy com nonce por requisição e os cabeçalhos de segurança (Etapa 4, [ADR 0013](adr/0013-nonce-content-security-policy.md)) reduzem o impacto de uma eventual injeção de script. São defesa em profundidade, nunca substituem as camadas acima.
+
 ## 2. Usuários, empresas e vínculos
 
 ```mermaid
@@ -245,7 +247,7 @@ Obrigatório antes de disponibilizar o sistema publicamente:
 - **Administração de membros:**
   - casos de uso de administração de membros com a política do último proprietário;
   - revogação explícita de todas as sessões de um usuário, por exemplo ao trocar a senha.
-- **Proteções web:** Content Security Policy completa no Next.js.
+- **Proteções web:** a CSP com nonce já existe (Etapa 4). Falta ativar `EIFALA_WEB_ORIGIN` com `https://`, que liga HSTS e `upgrade-insecure-requests`, e revisar a política quando houver qualquer origem externa (por exemplo, mídia do WhatsApp ou CDN).
 - **Operação e conformidade:**
   - monitoramento e alertas sobre os eventos de auditoria;
   - revisão de retenção e da LGPD (base legal, direitos do titular, anonimização);

@@ -9,8 +9,8 @@ Legenda: ✅ concluída · 🔄 em revisão · ⏳ planejada
 | 0 | Fundação do projeto | ✅ Concluída (aprovada com ressalvas menores, tratadas na Etapa 1) |
 | 1 | Modelagem do domínio | ✅ Concluída |
 | 2 | Persistência e migrations | ✅ Concluída |
-| 3 | Autenticação, autorização e isolamento entre empresas | 🔄 Em revisão |
-| 4 | Interface principal e design system | ⏳ Planejada |
+| 3 | Autenticação, autorização e isolamento entre empresas | ✅ Concluída (aprovada com ressalvas menores, tratadas na Etapa 4) |
+| 4 | Identidade visual, design system e interface principal | 🔄 Em revisão |
 | 5 | Central de atendimento | ⏳ Planejada |
 | 6 | Motor de inteligência artificial | ⏳ Planejada |
 | 7 | Base de conhecimento, embeddings e RAG | ⏳ Planejada |
@@ -66,6 +66,26 @@ Entregue para revisão em 2026-11-26:
 - BFF no Next.js e telas mínimas de login, seleção de empresa e área autenticada; testes Playwright (desktop e mobile).
 - Documentação: [`docs/authentication.md`](authentication.md), [`docs/security.md`](security.md), ADRs [0008](adr/0008-server-side-session-authentication.md), [0009](adr/0009-multitenant-authorization.md) e [0010](adr/0010-bff-and-cookie-security.md).
 - Sem cadastro público, recuperação de senha, convites, MFA, login social, JWT ou APIs de atendimento.
+
+## Etapa 4 — Identidade visual, design system e interface principal
+
+Entregue para revisão em 2026-11-26:
+
+- Verificações complementares da Etapa 3:
+  - validação dos cookies na inicialização (produção nunca usa `Secure=false`; `__Host-` sempre com `Secure`) e um único nome de cookie de sessão por ambiente no frontend;
+  - testes de compatibilidade da normalização NFKC;
+  - limitações do limite de tentativas documentadas, com o cenário E2E isolado por projeto (desktop e mobile);
+  - contrato de **workspace explícito** (`/api/v1/workspaces/{workspaceId}`, `/app/{workspaceId}`) para que abas diferentes nunca operem na empresa errada ([ADR 0011](adr/0011-explicit-workspace-in-urls.md)).
+- Identidade visual inicial (proposta sujeita à aprovação): símbolo de balão com exclamação, logotipo vetorial, favicon, paleta e tokens semânticos, tipografia Manrope + Inter.
+- Componentes acessíveis próprios (botões, campos, alertas, avatar, popover, drawer nativo) e shell autenticado com:
+  - sidebar recolhível, seletor de empresa e menu de conta;
+  - trilha de navegação e Visão geral só com dados reais;
+  - lista discreta de módulos "Em breve".
+- Redesenho das telas de login e de seleção de empresa.
+- Content Security Policy com nonce por requisição e cabeçalhos de segurança ([ADR 0013](adr/0013-nonce-content-security-policy.md)).
+- Testes E2E de navegação, troca de empresa em duas abas, responsividade em 7 resoluções, acessibilidade (axe-core) e CSP.
+- Documentação: [`docs/design-system.md`](design-system.md), [`docs/frontend-architecture.md`](frontend-architecture.md), ADRs [0011](adr/0011-explicit-workspace-in-urls.md), [0012](adr/0012-design-system-and-ui-dependencies.md) e [0013](adr/0013-nonce-content-security-policy.md).
+- Sem central de atendimento, APIs de negócio, IA, integrações, tema escuro completo ou landing page comercial.
 
 ## Próximas etapas
 

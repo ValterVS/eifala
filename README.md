@@ -4,7 +4,7 @@
 
 O Ei, fala! é uma plataforma de atendimento inteligente com inteligência artificial, voltada inicialmente para pequenas e médias empresas brasileiras. O objetivo é centralizar, automatizar e melhorar a comunicação entre empresas e seus clientes — com respostas fundamentadas nas informações de cada empresa e transferência para atendimento humano quando necessário.
 
-> **Estado atual:** Etapa 3 (autenticação, autorização e isolamento entre empresas), em revisão. Há login por e-mail e senha com sessão no servidor, seleção de empresa, autorização por vínculo e telas mínimas de acesso; a central de atendimento ainda não existe. O sistema **não** está pronto para uso público. Veja o [roadmap](docs/roadmap.md).
+> **Estado atual:** Etapa 4 (identidade visual, design system e interface principal), em revisão. Há login com sessão no servidor, seleção de empresa, autorização por vínculo, shell autenticado (sidebar, seletor de empresa, menu de conta) e uma Visão geral com dados reais; a central de atendimento ainda não existe. A identidade visual é uma proposta sujeita à aprovação. O sistema **não** está pronto para uso público. Veja o [roadmap](docs/roadmap.md).
 
 ## Objetivos do produto
 
@@ -22,8 +22,8 @@ O Ei, fala! é uma plataforma de atendimento inteligente com inteligência artif
 |--------|-------------|
 | Backend | Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Web MVC, Spring Data JPA, Spring Security 7.2, Spring Session JDBC 4.2, Bean Validation, Actuator, Flyway, springdoc-openapi 3.2.1, Bouncy Castle 1.87 (Argon2id) |
 | Banco de dados | PostgreSQL 18.7 (Docker Compose) |
-| Frontend | Next.js 16.4.6 (App Router), React 19.3, TypeScript 5.9 (strict), Tailwind CSS 4.3, ESLint 9 |
-| Testes | JUnit 5, AssertJ, Spring Boot Test, Spring Security Test, Testcontainers 2.0.5, ArchUnit 1.5.1, Playwright 1.65.1 |
+| Frontend | Next.js 16.4.6 (App Router), React 19.3, TypeScript 5.9 (strict), Tailwind CSS 4.3, ESLint 9, lucide-react 1.70 (ícones), fontes Manrope e Inter (autoservidas) |
+| Testes | JUnit 5, AssertJ, Spring Boot Test, Spring Security Test, Testcontainers 2.0.5, ArchUnit 1.5.1, Playwright 1.65.1, axe-core (`@axe-core/playwright` 4.14) |
 | Infraestrutura local | Docker, Docker Compose |
 
 Detalhes e justificativas: [docs/adr/0003-technology-stack.md](docs/adr/0003-technology-stack.md).
@@ -43,16 +43,21 @@ eifala/
 │   ├── src/main/resources/      # application.yaml, application-local.yaml, db/migration/
 │   └── src/test/java/br/com/eifala/
 ├── web/                # Aplicação Next.js (eifala-web)
-│   └── src/
-│       ├── app/                 # rotas (App Router): /, /login, /select-workspace, /app; BFF em app/api/auth
-│       ├── lib/server/          # acesso ao backend (somente servidor)
-│       └── lib/client/          # chamadas do navegador ao BFF (CSRF)
-│   └── e2e/                     # testes Playwright
+│   ├── public/brand/            # logotipo e símbolo (SVG)
+│   ├── src/
+│   │   ├── proxy.ts             # CSP com nonce, redirecionamento otimista
+│   │   ├── app/                 # rotas: /, /login, /select-workspace, /app, /app/{workspaceId}; BFF em app/api/auth
+│   │   ├── components/          # ui/ (base), layout/ (shell), brand/ (marca)
+│   │   ├── features/            # authentication/, workspace/
+│   │   └── lib/                 # server/ (somente servidor), client/ (BFF), navegação, cabeçalhos de segurança
+│   └── e2e/                     # testes Playwright (autenticação, shell, acessibilidade, CSP)
 ├── docs/
 │   ├── adr/            # decisões arquiteturais
 │   ├── architecture.md
 │   ├── authentication.md
+│   ├── design-system.md
 │   ├── domain.md
+│   ├── frontend-architecture.md
 │   ├── persistence.md
 │   ├── security.md
 │   └── roadmap.md
@@ -92,7 +97,8 @@ Edite o `.env` e defina uma senha local em `EIFALA_DB_PASSWORD`. O arquivo `.env
 | `EIFALA_DB_POOL_SIZE` | `10` | Tamanho máximo do pool de conexões |
 | `EIFALA_BACKEND_PORT` | `8080` | Porta HTTP do backend |
 | `EIFALA_API_URL` | `http://localhost:8080` | URL interna do backend usada pelo servidor Next.js (definir em `web/.env.local` ou no shell; nunca `NEXT_PUBLIC_`) |
-| `EIFALA_WEB_ORIGIN` | origem da própria requisição | Origem pública esperada pelo BFF nas operações que alteram estado (obrigatória em produção) |
+| `EIFALA_WEB_ORIGIN` | origem da própria requisição | Origem pública esperada pelo BFF nas operações que alteram estado (obrigatória em produção); quando é `https://`, o frontend envia HSTS e `upgrade-insecure-requests` |
+| `EIFALA_SESSION_COOKIE_NAME` (web) | `__Host-eifala_session` no build de produção; `eifala_session` no `next dev` | Nome do cookie de sessão que o BFF encaminha; deve coincidir com o do backend |
 | `EIFALA_SESSION_IDLE_TIMEOUT` | `30m` | Expiração da sessão por inatividade |
 | `EIFALA_SESSION_ABSOLUTE_TIMEOUT` | `12h` | Duração máxima da sessão desde o login |
 
@@ -178,7 +184,7 @@ npm run build
 # Ponta a ponta (Playwright): sobe o backend com um PostgreSQL descartável (Testcontainers),
 # contas de teste com senha aleatória e dois servidores Next.js; nunca usa o banco local.
 # Requer JAVA_HOME (JDK 21), Docker e Google Chrome.
-npm run test:e2e                # screenshots em web/e2e-screenshots/ (ignorado pelo Git)
+npm run test:e2e                # inclui axe-core e CSP; screenshots em web/e2e-screenshots/stage-4/ (ignorado pelo Git)
 ```
 
 ## URLs locais
@@ -186,7 +192,7 @@ npm run test:e2e                # screenshots em web/e2e-screenshots/ (ignorado 
 | Serviço | URL |
 |---------|-----|
 | Frontend | http://localhost:3000 |
-| Login / seleção de empresa / área autenticada | http://localhost:3000/login · /select-workspace · /app |
+| Login / seleção de empresa / área autenticada | http://localhost:3000/login · /select-workspace · /app (leva a `/app/{workspaceId}`) |
 | Identificação da API | http://localhost:8080/api/v1/info |
 | Health check | http://localhost:8080/actuator/health |
 | Liveness / Readiness | http://localhost:8080/actuator/health/liveness · http://localhost:8080/actuator/health/readiness |
@@ -201,7 +207,8 @@ npm run test:e2e                # screenshots em web/e2e-screenshots/ (ignorado 
 - A limitação de tentativas de login é local a cada instância; produção exige proteção distribuída e na borda.
 - Não há pipeline de CI.
 - O backend não deve ser exposto publicamente: apenas o BFF (Next.js) deve acessá-lo, via HTTPS de ponta a ponta. Ver [docs/security.md](docs/security.md#11-antes-do-lançamento-público).
-- A identidade visual é preliminar.
+- A identidade visual é uma proposta inicial, sujeita à aprovação; não há registro de marca nem tema escuro.
+- A acessibilidade foi avaliada com axe-core e testes de teclado/foco; não houve teste com leitores de tela nem com pessoas usuárias.
 
 ## Documentação
 
@@ -210,6 +217,8 @@ npm run test:e2e                # screenshots em web/e2e-screenshots/ (ignorado 
 - [Persistência](docs/persistence.md)
 - [Autenticação e sessões](docs/authentication.md)
 - [Segurança, autorização e isolamento](docs/security.md)
+- [Design system](docs/design-system.md)
+- [Arquitetura do frontend](docs/frontend-architecture.md)
 - [Decisões arquiteturais (ADRs)](docs/adr/README.md)
 - [Roadmap](docs/roadmap.md)
 - [Regras de desenvolvimento (CLAUDE.md)](CLAUDE.md)

@@ -72,7 +72,7 @@ export function LoginForm() {
           inputMode="email"
           required
           aria-invalid={error ? true : undefined}
-          className="h-11 rounded-md border border-graphite/30 bg-white px-3 text-base outline-none focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/40"
+          className="h-11 rounded-md border border-graphite/55 bg-white px-3 text-base outline-none focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/40"
         />
       </div>
 
@@ -88,14 +88,14 @@ export function LoginForm() {
             autoComplete="current-password"
             required
             aria-invalid={error ? true : undefined}
-            className="h-11 min-w-0 flex-1 rounded-md border border-graphite/30 bg-white px-3 text-base outline-none focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/40"
+            className="h-11 min-w-0 flex-1 rounded-md border border-graphite/55 bg-white px-3 text-base outline-none focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/40"
           />
           <button
             type="button"
             onClick={() => setShowPassword((visible) => !visible)}
             aria-pressed={showPassword}
             aria-controls={ids.password}
-            className="h-11 shrink-0 rounded-md border border-graphite/30 px-3 text-sm font-medium hover:bg-graphite/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+            className="h-11 shrink-0 rounded-md border border-graphite/55 px-3 text-sm font-medium hover:bg-graphite/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
           >
             {showPassword ? "Ocultar" : "Mostrar"}
             <span className="sr-only"> senha</span>

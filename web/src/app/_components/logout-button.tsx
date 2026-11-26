@@ -22,7 +22,7 @@ export function LogoutButton() {
       onClick={logout}
       disabled={pending}
       aria-busy={pending}
-      className="h-10 rounded-md border border-graphite/30 px-4 text-sm font-medium hover:bg-graphite/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-wait disabled:opacity-75"
+      className="h-10 rounded-md border border-graphite/55 px-4 text-sm font-medium hover:bg-graphite/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:cursor-wait disabled:opacity-75"
     >
       {pending ? "Saindo…" : "Sair"}
     </button>

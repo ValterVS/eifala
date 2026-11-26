@@ -17,10 +17,10 @@ export const metadata: Metadata = {
 export default function AppHomePage() {
   return (
     <main className="mx-auto flex min-h-full w-full max-w-3xl flex-1 flex-col px-5 py-8 sm:px-10 sm:py-12">
-      <Suspense fallback={<p className="text-graphite/60">Carregando…</p>}>
+      <Suspense fallback={<p className="text-graphite/70">Carregando…</p>}>
         <AuthenticatedHome />
       </Suspense>
-      <footer className="mt-auto pt-12 text-sm text-graphite/60">
+      <footer className="mt-auto pt-12 text-sm text-graphite/70">
         <span className="font-display font-semibold text-forest">Ei, fala!</span>
       </footer>
     </main>
@@ -48,7 +48,7 @@ async function AuthenticatedHome() {
         <nav aria-label="Conta" className="flex flex-wrap items-center gap-3">
           <Link
             href="/select-workspace"
-            className="inline-flex h-10 items-center rounded-md border border-graphite/30 px-4 text-sm font-medium hover:bg-graphite/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+            className="inline-flex h-10 items-center rounded-md border border-graphite/55 px-4 text-sm font-medium hover:bg-graphite/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
           >
             Trocar de empresa
           </Link>

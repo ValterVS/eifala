@@ -14,7 +14,7 @@ export default function SelectWorkspacePage() {
   return (
     <AuthShell>
       <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">Escolha a empresa</h1>
-      <Suspense fallback={<p className="mt-8 text-graphite/60">Carregando…</p>}>
+      <Suspense fallback={<p className="mt-8 text-graphite/70">Carregando…</p>}>
         <WorkspaceChoice />
       </Suspense>
     </AuthShell>

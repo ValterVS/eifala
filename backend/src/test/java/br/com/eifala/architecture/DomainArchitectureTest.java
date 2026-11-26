@@ -28,6 +28,7 @@ class DomainArchitectureTest {
     /** Allowed dependencies between domain packages. Anything not listed is forbidden. */
     private static final Map<String, String[]> ALLOWED_DOMAIN_DEPENDENCIES = Map.of(
             "shared", new String[] {},
+            "identity", new String[] { "shared" },
             "workspace", new String[] { "shared" },
             "contact", new String[] { "shared" },
             "integration", new String[] { "shared" },
@@ -44,7 +45,7 @@ class DomainArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "shared", "workspace", "contact", "integration", "conversation", "messaging" })
+    @ValueSource(strings = { "shared", "identity", "workspace", "contact", "integration", "conversation", "messaging" })
     void inspectsEveryDomainModule(String module) {
         assertThat(productionClasses.stream()
                 .map(JavaClass::getPackageName)

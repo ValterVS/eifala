@@ -62,7 +62,9 @@ class EndToEndSeed implements ApplicationRunner {
         member(multi, aurora, WorkspaceRole.OWNER, now);
         member(multi, boaVista, WorkspaceRole.AGENT, now);
         user("sem-empresa", "Davi Sem Empresa", hash, now);
-        member(user("limite", "Elisa Limite", hash, now), boaVista, WorkspaceRole.AGENT, now);
+        // One account per Playwright project, so the rate-limit scenario runs independently on each.
+        member(user("limite-desktop", "Elisa Limite", hash, now), boaVista, WorkspaceRole.AGENT, now);
+        member(user("limite-mobile", "Elisa Limite", hash, now), boaVista, WorkspaceRole.AGENT, now);
     }
 
     private UUID workspace(String name, Instant now) {

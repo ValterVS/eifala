@@ -82,7 +82,14 @@ sequenceDiagram
 - Até 5 falhas por identificador de conta normalizado em janela deslizante de 15 minutos. Na 6ª, a resposta é **429** com `Retry-After`, sem verificar a senha. Vale igualmente para contas inexistentes, então não revela nada.
 - O bloqueio é **temporário**: termina quando a falha mais antiga sai da janela. Login bem-sucedido zera o contador.
 - Na memória fica só o SHA-256 do identificador, nunca o e-mail. No máximo 10.000 identificadores são rastreados; quando o limite é atingido, os expirados saem primeiro e depois o menos recente.
-- **Limitações:** o estado é local à instância e se perde ao reiniciar. O IP do cliente não é usado, porque atrás do BFF o backend vê apenas o servidor Next.js. Antes de rodar várias instâncias ou abrir ao público, são necessários um limite distribuído e proteção na borda (WAF ou rate limit do provedor), com IP confiável.
+- **Limitações conhecidas** (nenhuma delas é corrigida nesta fase; todas estão aqui para não serem esquecidas):
+  - **Limite por conta, não por origem.** A chave é apenas o e-mail normalizado. Isso protege cada conta contra adivinhação de senha, mas não freia um atacante que tenta uma senha em muitas contas (*password spraying*).
+  - **Bloqueio provocado por terceiros.** Quem souber o e-mail de alguém pode errar a senha 5 vezes de propósito e bloquear o login daquela pessoa por até 15 minutos, mesmo com a senha correta. O bloqueio é temporário e não muda a conta, mas é uma forma de negação de serviço direcionada.
+  - **Local à instância.** O estado fica na memória: cada instância conta separadamente, e um reinício zera tudo.
+  - **Sem proteção distribuída.** Não há armazenamento compartilhado do contador (Redis está fora do escopo aprovado).
+  - **Sem IP de origem confiável.** O IP do cliente não é usado, porque atrás do BFF o backend só vê o servidor Next.js, e `X-Forwarded-For` não é confiável sem um proxy de borda que o reescreva.
+- **Necessário antes de abrir ao público:** proteção na borda (WAF ou rate limit do provedor) por IP confiável, um limite distribuído quando houver mais de uma instância e, para reduzir o bloqueio por terceiros, um desafio progressivo (por exemplo, CAPTCHA) em vez de bloqueio rígido. MFA também diminui o valor de adivinhar senhas.
+- **Testes E2E:** cada projeto do Playwright (desktop e mobile) usa sua própria conta de teste para o cenário de bloqueio (`limite-desktop@…` e `limite-mobile@…`), então o cenário roda nos dois sem esperar a janela de 15 minutos e sem afrouxar o limite.
 
 ## 5. Sessões
 

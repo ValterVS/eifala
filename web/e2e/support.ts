@@ -6,8 +6,12 @@ export const ACCOUNTS = {
   agent: "atendente@e2e.eifala.test",
   multi: "multi@e2e.eifala.test",
   noWorkspace: "sem-empresa@e2e.eifala.test",
-  rateLimited: "limite@e2e.eifala.test",
 } as const;
+
+/** Account locked by the rate-limit scenario: one per Playwright project, so each runs independently. */
+export function rateLimitedAccount(testInfo: TestInfo): string {
+  return `limite-${testInfo.project.name}@e2e.eifala.test`;
+}
 
 export function password(): string {
   const value = process.env.EIFALA_E2E_PASSWORD;

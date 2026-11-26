@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ACCOUNTS, expectNoHorizontalScroll, formAlert, login, password, screenshot } from "./support";
+import { ACCOUNTS, expectNoHorizontalScroll, formAlert, login, password, rateLimitedAccount, screenshot } from "./support";
 
 const SESSION_COOKIE = "__Host-eifala_session";
 
@@ -228,13 +228,13 @@ test.describe("cookies, CSRF and storage", () => {
 
 test.describe("resilience", () => {
   test("repeated failures show the rate-limit message", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "the account stays limited for 15 minutes");
+    const account = rateLimitedAccount(testInfo);
     for (let attempt = 0; attempt < 5; attempt++) {
-      await login(page, ACCOUNTS.rateLimited, `senha-errada-${attempt}-xyz`);
+      await login(page, account, `senha-errada-${attempt}-xyz`);
       await expect(formAlert(page)).toHaveText("E-mail ou senha inválidos.");
     }
 
-    await login(page, ACCOUNTS.rateLimited, password());
+    await login(page, account, password());
 
     await expect(formAlert(page)).toContainText("Muitas tentativas de acesso");
     await expect(page).toHaveURL(/\/login$/);

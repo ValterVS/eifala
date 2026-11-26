@@ -26,7 +26,7 @@ class DatabaseSchemaTests {
     void appliesEveryMigrationInOrder() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2");
+        assertThat(applied).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2", "3");
         assertThat(applied).allSatisfy(info -> assertThat(info.getState().isApplied()).isTrue());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -57,19 +57,23 @@ class DatabaseSchemaTests {
                 "pk_users", "uq_users_email", "ck_users_email_format", "ck_users_display_name_length",
                 "pk_user_credentials", "fk_user_credentials_user", "ck_user_credentials_hash_format",
                 "pk_workspace_memberships", "fk_workspace_memberships_workspace", "fk_workspace_memberships_user",
-                "ck_workspace_memberships_role", "ck_workspace_memberships_status");
+                "ck_workspace_memberships_role", "ck_workspace_memberships_status",
+                "fk_conversations_assigned_agent", "fk_messages_human_agent_author");
     }
 
     @Test
     void compositeForeignKeysIncludeTheWorkspace() {
         List<String> definitions = jdbc.queryForList("select pg_get_constraintdef(oid) from pg_constraint"
-                + " where conname in ('fk_conversations_contact', 'fk_conversations_channel', 'fk_messages_conversation')"
+                + " where conname in ('fk_conversations_contact', 'fk_conversations_channel', 'fk_messages_conversation',"
+                + " 'fk_conversations_assigned_agent', 'fk_messages_human_agent_author')"
                 + " order by conname", String.class);
 
         assertThat(definitions).containsExactly(
+                "FOREIGN KEY (workspace_id, assigned_agent_id) REFERENCES workspace_memberships(workspace_id, user_id)",
                 "FOREIGN KEY (workspace_id, channel_id) REFERENCES channels(workspace_id, id)",
                 "FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts(workspace_id, id)",
-                "FOREIGN KEY (workspace_id, conversation_id) REFERENCES conversations(workspace_id, id)");
+                "FOREIGN KEY (workspace_id, conversation_id) REFERENCES conversations(workspace_id, id)",
+                "FOREIGN KEY (workspace_id, human_agent_author_id) REFERENCES workspace_memberships(workspace_id, user_id)");
     }
 
     @Test

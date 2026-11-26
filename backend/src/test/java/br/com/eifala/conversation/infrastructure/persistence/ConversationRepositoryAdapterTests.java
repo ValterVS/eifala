@@ -15,10 +15,13 @@ import br.com.eifala.conversation.application.port.ConversationRepository;
 import br.com.eifala.conversation.application.port.VersionedConversation;
 import br.com.eifala.conversation.domain.Conversation;
 import br.com.eifala.conversation.domain.ConversationStatus;
+import br.com.eifala.identity.application.port.UserRepository;
 import br.com.eifala.integration.application.port.ChannelRepository;
 import br.com.eifala.shared.application.AggregateNotFoundException;
 import br.com.eifala.shared.application.PageQuery;
+import br.com.eifala.workspace.application.port.WorkspaceMembershipRepository;
 import br.com.eifala.workspace.application.port.WorkspaceRepository;
+import br.com.eifala.workspace.domain.WorkspaceRole;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,8 +41,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ConversationRepositoryAdapterTests {
 
     private static final Instant T0 = Instant.parse("2026-01-10T12:00:00Z");
-    private static final UUID AGENT_A = UUID.randomUUID();
-    private static final UUID AGENT_B = UUID.randomUUID();
 
     @Autowired
     private ConversationRepository repository;
@@ -57,13 +58,23 @@ class ConversationRepositoryAdapterTests {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private WorkspaceMembershipRepository memberships;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     private Tenant tenant;
+    private UUID agentA;
+    private UUID agentB;
 
     @BeforeEach
-    void createTenant() {
+    void createTenantWithAgents() {
         tenant = PersistenceFixtures.createTenant(workspaces, contacts, channels, T0);
+        agentA = PersistenceFixtures.createMember(users, memberships, tenant.workspaceId(), WorkspaceRole.AGENT, T0);
+        agentB = PersistenceFixtures.createMember(users, memberships, tenant.workspaceId(), WorkspaceRole.AGENT, T0);
     }
 
     private Conversation waitingForHuman() {
@@ -96,7 +107,7 @@ class ConversationRepositoryAdapterTests {
     @ParameterizedTest
     @EnumSource(ConversationStatus.class)
     void persistsEveryValidStatus(ConversationStatus status) {
-        UUID agent = status == HUMAN_HANDLING || status == CLOSED ? AGENT_A : null;
+        UUID agent = status == HUMAN_HANDLING || status == CLOSED ? agentA : null;
         Instant closedAt = status == CLOSED ? T0.plusSeconds(5) : null;
         Conversation conversation = Conversation.restore(UUID.randomUUID(), tenant.workspaceId(),
                 tenant.contact().id(), tenant.channel().id(), status, agent, T0, T0.plusSeconds(5), closedAt);
@@ -116,9 +127,9 @@ class ConversationRepositoryAdapterTests {
 
         conversation.requestHuman(T0.plusSeconds(1));
         version = repository.update(conversation, version);
-        conversation.assignAgent(AGENT_A, T0.plusSeconds(2));
+        conversation.assignAgent(agentA, T0.plusSeconds(2));
         version = repository.update(conversation, version);
-        conversation.transferTo(AGENT_B, T0.plusSeconds(3));
+        conversation.transferTo(agentB, T0.plusSeconds(3));
         version = repository.update(conversation, version);
         conversation.close(T0.plusSeconds(4));
         version = repository.update(conversation, version);
@@ -127,7 +138,7 @@ class ConversationRepositoryAdapterTests {
         assertThat(version).isEqualTo(4);
         assertThat(found.version()).isEqualTo(4);
         assertThat(found.conversation().status()).isEqualTo(CLOSED);
-        assertThat(found.conversation().assignedAgentId()).contains(AGENT_B);
+        assertThat(found.conversation().assignedAgentId()).contains(agentB);
         assertThat(found.conversation().closedAt()).contains(T0.plusSeconds(4));
         assertThat(found.conversation().updatedAt()).isEqualTo(T0.plusSeconds(4));
     }
@@ -163,10 +174,10 @@ class ConversationRepositoryAdapterTests {
         VersionedConversation secondRead = reload(created);
         assertThat(firstRead.conversation()).isNotSameAs(secondRead.conversation());
 
-        firstRead.conversation().assignAgent(AGENT_A, T0.plusSeconds(1));
+        firstRead.conversation().assignAgent(agentA, T0.plusSeconds(1));
         long newVersion = repository.update(firstRead.conversation(), firstRead.version());
 
-        secondRead.conversation().assignAgent(AGENT_B, T0.plusSeconds(2));
+        secondRead.conversation().assignAgent(agentB, T0.plusSeconds(2));
         assertThatThrownBy(() -> repository.update(secondRead.conversation(), secondRead.version()))
                 .isExactlyInstanceOf(OptimisticLockingFailureException.class)
                 .hasMessageContaining("expected version 0, stored version 1");
@@ -175,7 +186,7 @@ class ConversationRepositoryAdapterTests {
         assertThat(newVersion).isEqualTo(1);
         assertThat(reloaded.version()).isEqualTo(1);
         assertThat(reloaded.conversation().status()).isEqualTo(HUMAN_HANDLING);
-        assertThat(reloaded.conversation().assignedAgentId()).contains(AGENT_A);
+        assertThat(reloaded.conversation().assignedAgentId()).contains(agentA);
     }
 
     /**
@@ -195,15 +206,15 @@ class ConversationRepositoryAdapterTests {
 
             concurrent.executeWithoutResult(inner -> {
                 VersionedConversation innerRead = reload(created);
-                innerRead.conversation().assignAgent(AGENT_A, T0.plusSeconds(1));
+                innerRead.conversation().assignAgent(agentA, T0.plusSeconds(1));
                 repository.update(innerRead.conversation(), innerRead.version());
             });
 
-            outerRead.conversation().assignAgent(AGENT_B, T0.plusSeconds(2));
+            outerRead.conversation().assignAgent(agentB, T0.plusSeconds(2));
             repository.update(outerRead.conversation(), outerRead.version());
         })).isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
-        assertThat(reload(created).conversation().assignedAgentId()).contains(AGENT_A);
+        assertThat(reload(created).conversation().assignedAgentId()).contains(agentA);
     }
 
     @Test
@@ -226,7 +237,7 @@ class ConversationRepositoryAdapterTests {
 
     @Test
     void databaseRejectsAgentWhileWaitingForHuman() {
-        assertThatThrownBy(() -> insertRaw("WAITING_FOR_HUMAN", AGENT_A, null))
+        assertThatThrownBy(() -> insertRaw("WAITING_FOR_HUMAN", agentA, null))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_conversations_agent_matches_status");
     }
@@ -247,7 +258,7 @@ class ConversationRepositoryAdapterTests {
 
     @Test
     void databaseAcceptsClosedConversationKeepingLastAgent() {
-        assertThat(insertRaw("CLOSED", AGENT_A, T0)).isEqualTo(1);
+        assertThat(insertRaw("CLOSED", agentA, T0)).isEqualTo(1);
     }
 
     private int insertRaw(String status, UUID agent, Instant closedAt) {

@@ -12,12 +12,15 @@ import br.com.eifala.contact.domain.Contact;
 import br.com.eifala.contact.domain.ContactDetails;
 import br.com.eifala.conversation.application.port.ConversationRepository;
 import br.com.eifala.conversation.domain.Conversation;
+import br.com.eifala.identity.application.port.UserRepository;
 import br.com.eifala.integration.application.port.ChannelRepository;
 import br.com.eifala.messaging.application.port.MessageRepository;
 import br.com.eifala.messaging.domain.Message;
 import br.com.eifala.messaging.domain.MessageAuthorType;
 import br.com.eifala.shared.application.PageQuery;
+import br.com.eifala.workspace.application.port.WorkspaceMembershipRepository;
 import br.com.eifala.workspace.application.port.WorkspaceRepository;
+import br.com.eifala.workspace.domain.WorkspaceRole;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Comparator;
@@ -34,7 +37,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class MessageRepositoryAdapterTests {
 
     private static final Instant T0 = Instant.parse("2026-01-10T12:00:00Z");
-    private static final UUID AGENT = UUID.randomUUID();
 
     @Autowired
     private MessageRepository repository;
@@ -54,13 +56,21 @@ class MessageRepositoryAdapterTests {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private WorkspaceMembershipRepository memberships;
+
     private Tenant tenant;
     private Conversation conversation;
     private long version;
+    private UUID agent;
 
     @BeforeEach
     void createConversation() {
         tenant = PersistenceFixtures.createTenant(workspaces, contacts, channels, T0);
+        agent = PersistenceFixtures.createMember(users, memberships, tenant.workspaceId(), WorkspaceRole.AGENT, T0);
         conversation = Conversation.startWithAi(UUID.randomUUID(), tenant.contact(), tenant.channel(), T0);
         version = conversations.create(conversation);
     }
@@ -86,9 +96,9 @@ class MessageRepositoryAdapterTests {
 
         conversation.requestHuman(T0.plusSeconds(2));
         version = conversations.update(conversation, version);
-        conversation.assignAgent(AGENT, T0.plusSeconds(3));
+        conversation.assignAgent(agent, T0.plusSeconds(3));
         version = conversations.update(conversation, version);
-        Message fromAgent = Message.producedByAgent(UUID.randomUUID(), conversation, AGENT, "Sou a Ana.",
+        Message fromAgent = Message.producedByAgent(UUID.randomUUID(), conversation, agent, "Sou a Ana.",
                 T0.plusSeconds(4), T0.plusSeconds(4));
         repository.record(fromAgent);
 
@@ -189,7 +199,7 @@ class MessageRepositoryAdapterTests {
 
     @Test
     void databaseRejectsAuthorIdPresenceMismatch() {
-        assertThatThrownBy(() -> insertRaw("OUTBOUND", "AI", AGENT, T0, T0))
+        assertThatThrownBy(() -> insertRaw("OUTBOUND", "AI", agent, T0, T0))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_messages_author_id_presence");
         assertThatThrownBy(() -> insertRaw("OUTBOUND", "HUMAN_AGENT", null, T0, T0))

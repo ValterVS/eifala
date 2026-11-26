@@ -1,30 +1,169 @@
 @import "tailwindcss";
 
 /*
- * Preliminary palette. The definitive visual identity comes in a dedicated stage.
- * Use accents sparingly: forest for identity, lime only for highlights.
+ * Ei, fala! design tokens (docs/design-system.md).
+ *
+ * Two layers:
+ * 1. Brand palette: the raw colors of the identity. Components never use them directly.
+ * 2. Semantic tokens: what a color is for (surface, text, border, state). Components use only these,
+ *    so a future dark theme only has to redefine the semantic layer under [data-theme="dark"].
+ *
+ * Every text/background pair below was checked against WCAG 2.2 AA (see the contrast table in the
+ * design system document). Lime is a highlight color for backgrounds only, never text on white.
  */
-@theme {
-  --color-forest: #205b43;
-  --color-offwhite: #f5f4ee;
-  --color-graphite: #222925;
-  --color-lime: #c8e6a0;
-
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-}
 
 :root {
+  /* 1. Brand palette */
+  --brand-forest: #205b43;
+  --brand-forest-deep: #1a4d38;
+  --brand-offwhite: #f5f4ee;
+  --brand-graphite: #222925;
+  --brand-lime: #c8e6a0;
+  --brand-white: #ffffff;
+  --brand-mist: #dde3dd;
+  --brand-sage: #526758;
+  --brand-red: #b42318;
+
+  /* 2. Semantic colors (light theme) */
+  --background: var(--brand-offwhite);
+  --surface: var(--brand-white);
+  --surface-muted: #efeee7;
+  --surface-hover: #ecebe3;
+  --foreground: var(--brand-graphite);
+  --foreground-muted: var(--brand-sage);
+  --border: var(--brand-mist);
+  --border-strong: #7d8c81;
+  --primary: var(--brand-forest);
+  --primary-hover: var(--brand-forest-deep);
+  --primary-foreground: var(--brand-white);
+  --accent: var(--brand-lime);
+  --accent-foreground: var(--brand-graphite);
+  --focus-ring: var(--brand-forest);
+  --success: #1e6b45;
+  --success-surface: #eef5e9;
+  --warning: #8a5a00;
+  --warning-surface: #fdf5e1;
+  --danger: var(--brand-red);
+  --danger-surface: #fef3f2;
+  --disabled: #e6e5de;
+  --disabled-foreground: #6f7f73;
+  --sidebar: var(--brand-offwhite);
+  --sidebar-hover: #ebeae2;
+  --sidebar-active: #e2e9e0;
+
+  /* Layout */
+  --sidebar-width: 15.5rem;
+  --sidebar-collapsed-width: 4.25rem;
+  --header-height: 3.5rem;
+  --control-height: 2.5rem;
+  --control-height-lg: 2.75rem;
+
+  /* Elevation and stacking */
+  --shadow-popover: 0 1px 2px rgb(34 41 37 / 0.06), 0 8px 24px rgb(34 41 37 / 0.12);
+  --shadow-panel: 0 1px 2px rgb(34 41 37 / 0.05);
+  --z-sticky: 20;
+  --z-popover: 40;
+  --z-drawer: 50;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
   color-scheme: light;
 }
 
-body {
-  background-color: var(--color-offwhite);
-  color: var(--color-graphite);
-  font-family: var(--font-sans);
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-hover: var(--surface-hover);
+  --color-foreground: var(--foreground);
+  --color-foreground-muted: var(--foreground-muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-focus-ring: var(--focus-ring);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-danger: var(--danger);
+  --color-danger-surface: var(--danger-surface);
+  --color-disabled: var(--disabled);
+  --color-disabled-foreground: var(--disabled-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-brand-forest: var(--brand-forest);
+  --color-brand-lime: var(--brand-lime);
+  --color-brand-offwhite: var(--brand-offwhite);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  --shadow-popover: var(--shadow-popover);
+  --shadow-panel: var(--shadow-panel);
+
+  --spacing-sidebar: var(--sidebar-width);
+  --spacing-sidebar-collapsed: var(--sidebar-collapsed-width);
+  --spacing-header: var(--header-height);
+  --spacing-control: var(--control-height);
+  --spacing-control-lg: var(--control-height-lg);
+
+  --ease-standard: var(--ease-standard);
+  --z-index-sticky: var(--z-sticky);
 }
 
-::selection {
-  background-color: var(--color-lime);
-  color: var(--color-graphite);
+@layer base {
+  html {
+    background-color: var(--background);
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  /* One visible focus style for every interactive element; never removed without a replacement. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Native dialogs (navigation drawer) lock the page behind them. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
+  dialog::backdrop {
+    background-color: rgb(34 41 37 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

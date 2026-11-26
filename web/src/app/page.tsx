@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { BackendStatusText } from "./backend-status";
 
@@ -14,6 +15,15 @@ export default function Home() {
       <p className="mt-16 max-w-xl font-display text-3xl leading-snug sm:text-4xl">
         Toda boa conexão começa com uma{" "}
         <span className="bg-lime px-1 box-decoration-clone">conversa</span>.
+      </p>
+
+      <p className="mt-12">
+        <Link
+          href="/login"
+          className="inline-flex h-11 items-center rounded-md bg-forest px-5 font-medium text-offwhite hover:bg-forest/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+        >
+          Entrar
+        </Link>
       </p>
 
       <footer className="mt-auto border-t border-graphite/15 pt-6 text-sm">
